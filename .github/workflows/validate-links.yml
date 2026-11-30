@@ -19,14 +19,16 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: "20.10.0"
+          # Node 20 is end of life; 22 matches the Cloudflare Pages preview builds.
+          node-version: "22"
 
       - name: Install dependencies
         run: npm install
 
       - name: Build docs
         env:
-          # The build renders an OG image for every docs page, which needs more than Node's default heap.
+          # The build compiles every MDX page in one pass, which outgrows the ~2 GB heap
+          # Node defaults to on some GitHub-hosted runners.
           NODE_OPTIONS: --max-old-space-size=4096
           PUBLIC_KINDE_MANAGEMENT_API_SPEC_URL: ${{secrets.PUBLIC_KINDE_MANAGEMENT_API_SPEC_URL || 'https://api-spec.kinde.com/kinde-management-api-spec.yaml'}}
           PUBLIC_KINDE_FRONTEND_API_SPEC_URL: ${{secrets.PUBLIC_KINDE_FRONTEND_API_SPEC_URL || 'https://api-spec.kinde.com/kinde-frontend-api-spec.yaml'}}
