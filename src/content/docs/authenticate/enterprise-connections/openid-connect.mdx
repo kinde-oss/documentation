@@ -2,7 +2,7 @@
 page_id: b5da3248-ad45-4e23-9749-8961b205b589
 title: 'OpenID Connect enterprise connection'
 sidebar:
-  order: 16
+  order: 13
   label: 'OpenID Connect'
 relatedArticles:
   - fcf28a71-c3a8-4474-9564-ad089d3f2105
@@ -13,7 +13,7 @@ app_context:
   - m: settings
     s: authentication
 description: "Connect any OpenID Connect identity provider to Kinde with an issuer URL, client ID and client secret, including multi-tenant issuers"
-ai_summary: "Step-by-step guide to adding a generic OpenID Connect enterprise connection in Kinde for any identity provider that supports OpenID Connect discovery, such as Okta, Auth0, Keycloak, Ping or Microsoft Entra ID. The admin enters the issuer URL, client ID and client secret, and Kinde reads the endpoints and signing keys from the provider's discovery document when a user signs in. Lists provider requirements: public HTTPS endpoints, asymmetrically signed ID tokens, and client secret authentication. Covers organization-level and environment-level connections, home realm domains, the sign-in button, provisioning, email address trust, passkeys, profile and group sync, and mapping scopes and claims, including the groups claim and email addresses sent as an array. Explains multi-tenant issuers such as Entra ID /organizations with an allowed tenant ID list, why each organization should have its own connection, the trust rules for organization-owned connections, the Management API strategy oidc:custom including PATCH and PUT behavior, the self-serve portal limits, and the dashboard banners shown for configuration errors. Intended for developers, enterprise admins, and security engineers."
+ai_summary: "Step-by-step guide to adding a generic OpenID Connect enterprise connection in Kinde for any identity provider that supports OpenID Connect discovery, such as Okta, Auth0, Keycloak, Ping or Microsoft Entra ID. The admin enters the issuer URL, client ID and client secret, and Kinde reads the endpoints and signing keys from the provider's discovery document when a user signs in. Lists provider requirements: public HTTPS endpoints, asymmetrically signed ID tokens, and client secret authentication. Covers organization-level and environment-level connections, home realm domains, the sign-in button, provisioning, email address trust, passkeys, profile and group sync, and mapping scopes and claims, including the groups claim and email addresses sent as an array. Explains multi-tenant issuers such as Entra ID /organizations with an allowed tenant ID list, why each organization should have its own connection, the trust rules for organization-owned connections, that the Management API supports the strategy oidc:custom, the self-serve portal limits, and the dashboard banners shown for configuration errors. Intended for developers, enterprise admins, and security engineers."
 featured: false
 deprecated: false
 topics:
@@ -43,7 +43,7 @@ keywords:
 updated: 2026-11-30
 ---
 
-Use an OpenID Connect enterprise connection to connect any identity provider (IdP) that supports OpenID Connect, such as Okta, Auth0, Keycloak, Ping Identity, Google Workspace or Microsoft Entra ID, without a provider-specific integration.
+Use an OpenID Connect enterprise connection to connect any identity provider (IdP) that supports OpenID Connect, such as Okta, Auth0, Keycloak, Ping Identity or Microsoft Entra ID, without a provider-specific integration.
 
 You only enter the provider's issuer URL, client ID and client secret. When a user signs in, Kinde reads the provider's endpoints and signing keys from its OpenID configuration at `<issuer>/.well-known/openid-configuration`, so you don't enter an authorization, token or userinfo URL. Kinde caches the configuration for up to an hour, so endpoint changes at your provider can take that long to apply. It re-reads the signing keys regularly, and as soon as a token is signed with a new key, so key rotation needs no action.
 
@@ -124,7 +124,7 @@ You can make a connection available only to a specific organization, or you can 
 12. If you want, change the **Scopes and claims**. Leave a field blank to use its default.
     - **Scopes** — the scopes to request, one per line. Leave blank to request `openid`, `profile` and `email`. Kinde always requests `openid`.
     - **User ID claim** — the claim that identifies the user. Defaults to `sub`.
-    - **Email claim** — the claim that holds the user's email address. Defaults to `email`. If you set another claim, such as `upn`, Kinde reads only that claim. If the claim holds a list of addresses, such as the `emails` claim from Azure AD B2C user flows, Kinde uses the first address in the list.
+    - **Email claim** — the claim that holds the user's email address. Defaults to `email`. If you set another claim, such as `upn`, Kinde reads only that claim. If you set **Email claim** to a claim that holds a list of addresses, such as the `emails` claim from Azure AD B2C user flows, Kinde uses the first address in the list.
     - **First name claim** — defaults to `given_name`.
     - **Last name claim** — defaults to `family_name`.
     - **Groups claim** — the claim that holds the user's groups, read when **Get user groups** is on. Defaults to `groups`. Set it if your provider sends groups under another claim, such as `roles`.
@@ -195,7 +195,7 @@ On a connection shared across organizations, if you list more than one tenant, s
 
 Kinde keeps users from different tenants apart, even if their identity provider gives them the same user ID. If you change an existing connection from a single-tenant issuer to a multi-tenant one, Kinde treats each user's next sign-in as a new identity through the connection, as it would for a first sign-in, so test this before you change a connection that people already use.
 
-You can set allowed tenant IDs only in Kinde or with the Management API. They don't appear in the self-serve portal, and an edit there keeps them.
+You can set allowed tenant IDs only in the Kinde dashboard or with the Management API. They don't appear in the self-serve portal, and an edit there keeps them.
 
 ## Email address trust
 
@@ -207,27 +207,7 @@ The **Email address trust** options work as for other enterprise connections, wi
 
 ## Manage the connection with the Management API
 
-You can create and update OpenID Connect connections with the [Kinde Management API](/kinde-apis/management/#tag/connections). Use the strategy `oidc:custom`. The options are `client_id`, `client_secret`, `issuer`, `allowed_tenant_ids`, `scopes`, `user_id_claim`, `email_claim`, `first_name_claim`, `last_name_claim` and `groups_claim`, plus the options shared by other enterprise connections, such as `home_realm_domains` and `trust_mode`.
-
-```json
-{
-  "name": "Acme OIDC",
-  "display_name": "Acme",
-  "strategy": "oidc:custom",
-  "organization_code": "org_80581732fbe",
-  "options": {
-    "issuer": "https://acme.okta.com",
-    "client_id": "<client ID>",
-    "client_secret": "<client secret>",
-    "home_realm_domains": ["acme.com"],
-    "trust_mode": "validate"
-  }
-}
-```
-
-- A `PATCH` request changes only the options you send. Use it to change some options.
-- A `PUT` request replaces the connection's options. Options you leave out, including `client_id`, `client_secret`, `issuer`, `allowed_tenant_ids`, scopes and claims, are cleared or reset to their defaults. A few settings, such as `trust_mode`, `is_passkey_allowed` and `is_auto_join_organization_enabled`, keep their stored value when left out. `home_realm_domains` is required.
-- An issuer, client ID and client secret are required while an application or organization uses the connection.
+You can also create and update OpenID Connect connections with the [Kinde Management API](/kinde-apis/management/#tag/connections), using the strategy `oidc:custom`. See the API reference for the available options. A `PUT` request replaces the connection's settings, so use `PATCH` to change only some of them.
 
 ## Self-serve portal
 
