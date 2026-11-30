@@ -81,17 +81,18 @@ Once sign-in is enabled, the **AI agent sign-in (OAuth)** section shows an acces
 | **No access**                      | People with this role can't connect.                                                                       |
 | **Read only**                      | Look things up: users, organizations, roles, permissions, feature flags, properties and so on. No changes. |
 | **Read and write (no delete)**     | Everything in _Read only_, plus create and update. Nothing can be deleted.                                 |
-| **Full access (including delete)** | Every tool the server exposes, including delete.                                                           |
+| **Full access (including delete)** | Every tool the server [exposes](/mcp-servers/operations-and-scopes/#what-the-server-covers), including delete. |
 
 By default, Owners and Admins get **Full access** and Members get **No access**.
 
-Actions that mint a credential are only available at **Full access**: creating API keys, creating applications, authorizing applications on an API, and rotating application secrets. At _Read and write_, an assistant can't use them even though it can create other things. This keeps a lower level from turning into a lasting credential that outlives the person's access.
+Actions that mint a credential are only available at **Full access**: creating API keys, rotating API keys, creating applications, authorizing applications on an API, and rotating application secrets. At _Read and write_, an assistant can't use them even though it can create other things. This keeps a lower level from turning into a lasting credential that outlives the person's access.
 
 <Aside type="warning" title="Full access is full access">
-  Full access gives an assistant the same reach as a machine-to-machine application authorized on
-  the Management API, including deleting users. (Deleting an organization isn't offered through the
-  MCP server.) Give it only to roles that already have that reach in Kinde, and review each write
-  action the assistant asks you to confirm.
+  Full access gives an assistant every tool the server exposes, including deleting users. A few
+  Management API operations (such as deleting an organization) are intentionally not exposed — see
+  [Operations and scopes](/mcp-servers/operations-and-scopes/#what-the-server-covers). Give Full
+  access only to roles that already have that reach in Kinde, and review each write action the
+  assistant asks you to confirm.
 </Aside>
 
 Changing a level re-provisions people who already connected at the new level on their next request. Lowering a level revokes the credentials Kinde provisioned at the old level straight away.
@@ -111,11 +112,11 @@ Other MCP clients that sign in with OAuth 2.1, such as Cursor and Claude Code, c
 
 ## How sign-in works
 
-The Kinde Management API only accepts machine credentials, so your sign-in token is never sent to it. When you connect:
+The Kinde Management API only accepts machine credentials, so your Kinde account password or session is never sent to it. When you connect:
 
 1. Kinde checks your team role in the business and the access level set for that role.
-2. Kinde provisions a Management API credential for the environment, scoped to that level, and keeps it on Kinde's side.
-3. Your assistant's requests use that credential. Your own sign-in token stays with Kinde.
+2. Kinde provisions a Management API credential for the environment, scoped to that level, and keeps that credential on Kinde's side.
+3. Your assistant holds an MCP access token for the connector session. Tool calls use that token with Kinde; Kinde then uses the Management API credential on your behalf. The Management API credential never leaves Kinde.
 
 Access is re-checked on **every request**. If you are removed from the team or your role changes, access stops right away. Reconnect to pick up a new role's level.
 
@@ -126,9 +127,9 @@ Sign-in uses OAuth 2.1 with PKCE. Each assistant's session is bound to the envir
 The assistant sees one tool per Management API operation that your access level covers. Each tool is annotated so the assistant knows how to treat it:
 
 - **Read-only tools**, such as listing users, typically run without asking.
-- **Tools that change or delete data**, such as creating a role or removing a user, are annotated so the assistant should ask you to confirm before they run. Whether you see a prompt depends on the assistant.
+- **Tools that change or delete data**, such as creating a role or removing a user, are annotated so the assistant should ask you to confirm before they run. Whether you see a prompt depends on the assistant and its approval settings (for example, a remembered approval in the same conversation).
 
-Credentials never reach the assistant. Fields that carry one are redacted from tool results before the assistant sees them: application client secrets, connected-app access tokens, SCIM directory tokens, and the value of a newly created or rotated API key. The rest of the response is unchanged. If you need one of those values, use the Kinde dashboard. For the same reason, the tool that rotates a SCIM directory's secret isn't offered.
+Credentials never reach the assistant. Fields that carry one are redacted from tool results before the assistant sees them: application client secrets, connected-app access tokens, SCIM directory tokens, and the value of a newly created or rotated API key. The rest of the response is unchanged. For the same reason, the tool that rotates a SCIM directory's secret isn't offered. To get a usable secret, create or rotate the credential in the Kinde dashboard (API key values are shown only once at create or rotate time).
 
 ## Disable sign-in
 
@@ -167,7 +168,7 @@ Access is re-checked on every request. You were removed from the team, your role
 <details>
 <summary>The assistant shows "[redacted]" instead of a secret</summary>
 
-That's expected. Credentials are redacted from every tool result. Read the value in the Kinde dashboard instead.
+That's expected. Credentials are redacted from every tool result. Create or rotate the credential in the Kinde dashboard if you need the secret. Environment API key values are shown only once when you create or rotate the key — they can't be retrieved later.
 
 </details>
 
