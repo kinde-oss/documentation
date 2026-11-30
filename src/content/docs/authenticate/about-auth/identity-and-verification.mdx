@@ -13,7 +13,7 @@ relatedArticles:
 description: "Choose how Kinde links, verifies, or separates social and enterprise email identities"
 featured: false
 deprecated: false
-ai_summary: "Conceptual overview of user identity and verification in Kinde. Explains the Kinde profile and the identity details used to sign in: email, phone, username, social, and enterprise. Covers how each identity type is created, including that a user with an enterprise identity cannot also hold other identity types. Details the per-connection Email address trust setting, with Trust appropriate only when the third-party provider verifies email addresses and does not allow users to change their primary email address, and Verify, then trust as a safer middle ground. Explains when each option creates a separate user, sends a one-time code, or links accounts immediately. Notes that Google social connections use Trust by default, that a new email skips the code, and that organization-level connections show Auto-add users instead. Also covers the email sign-up flow, social and enterprise profile sync, verified email requirements for usernames, case-insensitive usernames, and replacing a verified identity. Intended for developers, product managers, and security engineers configuring authentication."
+ai_summary: "Conceptual overview of user identity and verification in Kinde. Explains the Kinde profile and the identity details used to sign in: email, phone, username, social, and enterprise. Covers how each identity type is created, including that a user with an enterprise identity cannot also hold other identity types. Details the per-connection Email address trust setting, with Trust appropriate only when the third-party provider verifies email addresses and does not allow users to change their primary email address, and Verify, then trust as a safer middle ground. Explains when each option creates a separate user, sends a one-time code, or links accounts immediately. Notes that Google social connections use Trust by default, that a new email skips the code, and that organization-level connections show Auto-add users instead and always treat Trust as Verify, then trust at sign-in. Also covers the email sign-up flow, social and enterprise profile sync, verified email requirements for usernames, case-insensitive usernames, and replacing a verified identity. Intended for developers, product managers, and security engineers configuring authentication."
 topics:
   - authenticate
   - user-identity
@@ -34,7 +34,7 @@ keywords:
   - username identities
   - one-time code
   - trusted providers
-updated: 2026-10-26
+updated: 2026-11-30
 ---
 
 A key part of making authentication secure, is through verification of user identities. Verification usually happens at sign up, to ensure the person signing up exists and is the intended person gaining access to your app or project.
@@ -112,7 +112,7 @@ The code is only required when the email address already belongs to someone. A b
 
 ### Choose an email address trust option
 
-You choose the trust level per connection, for both social connections (such as Google, Apple, Microsoft, GitHub and custom OAuth 2.0) and enterprise connections (such as Microsoft Entra ID, custom SAML, Okta, Cloudflare, Google Workspace and LastPass).
+You choose the trust level per connection, for both social connections (such as Google, Apple, Microsoft, GitHub and custom OAuth 2.0) and enterprise connections (such as Microsoft Entra ID, custom SAML, Okta, Cloudflare, Google Workspace, LastPass and OpenID Connect).
 
 1. Go to **Settings > Environment > Authentication** and scroll to **Social connections** (or **Enterprise connections**).
 2. Select **Configure** on the connection.
@@ -127,6 +127,10 @@ You choose the trust level per connection, for both social connections (such as 
 4. Select **Save**.
 
 Email address trust is an environment-level decision. Organization-level connections, such as self-serve SSO and connections created for a single organization, do not show this control. They show **Auto-add users** in its place.
+
+Kinde always verifies an email address before it links an organization-level connection to an existing user. If such a connection is set to **Trust**, for example through the Kinde Management API, Kinde treats it as **Verify, then trust** at sign-in. This is because the organization's admins can change the connection's identity provider in the self-serve portal, and trusting that provider would let it sign in as any user in your business with a matching email address.
+
+For [OpenID Connect connections](/authenticate/enterprise-connections/openid-connect/#email-address-trust), Kinde also treats **Trust** as **Verify, then trust** for any sign-in where the provider says the email address is not verified (`email_verified` is `false`).
 
 <Aside type="warning">
 
