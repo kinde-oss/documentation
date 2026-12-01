@@ -1,0 +1,83 @@
+---
+page_id: de872c88-3cc7-4d5c-b9f8-265d922de515
+title: Bind tokens to the device with DPoP
+description: "Bind native sign-in tokens to a key on the device with DPoP (RFC 9449), including nonces and proofs"
+sidebar:
+  order: 3
+tableOfContents:
+  maxHeadingLevel: 3
+topics:
+  - developer-tools
+  - passkeys
+  - native-apps
+sdk: []
+languages: []
+audience: developers
+complexity: advanced
+updated: 2026-12-01
+featured: false
+deprecated: false
+keywords:
+  - DPoP
+  - RFC 9449
+  - proof of possession
+  - DPoP-Nonce
+  - sender-constrained tokens
+  - iOS
+  - Android
+ai_summary: "Developer guide to DPoP (RFC 9449) for Kinde native sign-in. Explains generating a non-exportable ES256 key in Android Keystore or the iOS Secure Enclave, getting DPoP-bound tokens at the code exchange, which endpoints issue and require DPoP nonces, building the DPoP proof, and calling APIs with a bound token. DPoP is required for app attestation."
+---
+
+DPoP (RFC 9449) binds the user's tokens to a key that never leaves the phone, so a copied access or refresh token is useless without it. It's available to applications with native sign-in turned on and at least one registered app, and the app opts in by sending proofs. Other applications ignore the `DPoP` header and keep getting bearer tokens. [App attestation](/developer-tools/native-sign-in/app-attestation/) needs DPoP.
+
+## The key
+
+Generate a key pair once per install and keep it in the platform keystore: Android Keystore or iOS Secure Enclave, non-exportable. Use **ES256 (P-256)**: it's what both keystores produce, and app attestation accepts only ES256.
+
+## Getting bound tokens
+
+There are two ways to bind:
+
+- **From the start of the sign-in (recommended):** send a proof on both sign-in requests and on the code exchange. The sign-in, the code and the tokens are all bound to the key, so a stolen `auth_session` or code is useless too.
+- **At the code exchange only:** send a proof on `POST /oauth2/token`. This also works after a browser sign-in.
+
+The token response has `"token_type": "DPoP"`, and the access token carries `cnf.jkt`, the key's thumbprint. The refresh token is bound too: it can only be refreshed with a proof from the same key, and the binding stays even if native sign-in is turned off later.
+
+## Nonces
+
+Kinde sends nonces in the `DPoP-Nonce` response header, and your next proof carries the value in its `nonce` claim. This makes a proof impossible to prepare in advance. Keep the latest nonce **per key**, and store it with the refresh token so it survives an app restart.
+
+| Request | Nonce in the proof |
+| --- | --- |
+| Sign-in step 1 (`/oauth2/authorize_challenge` start) | The key's nonce for Kinde's sign-in endpoints |
+| Sign-in step 3 (finish) | The `DPoP-Nonce` from step 1's response |
+| Code exchange of a bound sign-in | The `DPoP-Nonce` from step 3's response |
+| Refresh of a native sign-in's tokens | The key's nonce for Kinde's sign-in endpoints |
+| `/oauth2/app_attestation/keys` and `/oauth2/app_attestation/token` | The key's nonce for Kinde's sign-in endpoints |
+| Passkey registration with a native sign-in's token, or with a browser sign-in's token that sends a client attestation while the application requires attestation | The key's nonce for the Account API (a separate one) |
+
+- **The first request with a new key** has no nonce yet. It's refused with `use_dpop_nonce` (or `USE_DPOP_NONCE` at registration) and a `DPoP-Nonce` header: retry once with that value. Every request that takes a nonce answers the same way when its nonce has lapsed (after about 5 to 10 minutes).
+- **Every answer** to these requests, successful or not, carries the nonce to use next, except a refusal made before the nonce is checked: an invalid token or proof, and for a browser sign-in's token also a missing scope, a token with an `audience`, passkeys turned off, or any other 403 refusal. Then keep the nonce you have. A successful code exchange or refresh carries the key's nonce for its next refresh.
+- **Browser sign-ins** don't get nonces: their DPoP refreshes and their registration calls work without one. The one exception is passkey registration with a client attestation while the application requires attestation, which needs the key's Account API nonce as above.
+- **Each proof can be used once,** even with the same nonce.
+- **A refresh with a lapsed nonce** is refused without using the refresh token up, so retrying with the new nonce is safe.
+
+## The proof
+
+A compact JWS, newly signed for every request:
+
+- **Header:** `typ: dpop+jwt`, `alg`, and `jwk`, the public key.
+  - Accepted `alg`: ES256 (recommended), ES384, ES512, RS256 or PS256 (RSA 2048 to 4096 bits, exponent 65537), or EdDSA. App attestation accepts ES256 only.
+- **Claims:**
+  - `jti`: unique per proof. A reused proof is refused.
+  - `htm`: the HTTP method, `POST`.
+  - `htu`: the request URL on your Kinde domain (`https://<your domain>/<path>`), without query or fragment.
+  - `iat`: now. It must be within 5 minutes in the past or 1 minute in the future, so keep the device clock reasonable.
+  - `nonce`: the nonce, where one is expected (see [Nonces](#nonces)).
+  - `ath`: on calls that send an access token (the registration endpoints), the base64url SHA-256 of the access token. Not on `/oauth2/token`.
+
+## Using a bound token
+
+Send `Authorization: DPoP <access_token>` and a `DPoP` proof with `ath` on both registration calls. A bound token sent as `Bearer`, or with a proof from another key, is refused with 401.
+
+For other Kinde endpoints, such as `/oauth2/user_profile` and the rest of the Account API, keep sending the access token as `Authorization: Bearer <access_token>`, without a `DPoP` proof.

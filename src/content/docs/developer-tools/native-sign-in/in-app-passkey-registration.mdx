@@ -1,0 +1,181 @@
+---
+page_id: 932746fe-4145-416b-a928-1c62d438966d
+title: In-app passkey registration
+description: "Let signed-in users add a passkey from inside your iOS or Android app with the Account API"
+sidebar:
+  order: 2
+tableOfContents:
+  maxHeadingLevel: 3
+topics:
+  - developer-tools
+  - passkeys
+  - native-apps
+sdk: []
+languages: []
+audience: developers
+complexity: advanced
+updated: 2026-12-01
+featured: false
+deprecated: false
+keywords:
+  - passkeys
+  - passkey registration
+  - passkeys:register
+  - Account API
+  - iOS
+  - Android
+  - REAUTHENTICATION_REQUIRED
+ai_summary: "Developer guide to adding a passkey to a signed-in user from inside an iOS or Android app, without a browser. Explains the access token requirements (passkeys:register scope, no audience, a sign-in within the last 10 minutes, an application with native sign-in on), the options and verify calls under /account_api/v1/passkeys/registration, building the platform registration response, DPoP and app attestation on these calls, device-bound passkey requirements, and the registration error codes."
+---
+
+A signed-in user can add a passkey from inside the app. The passkey belongs to your Kinde domain, so it works straight away for native sign-in and for browser sign-in.
+
+Users can also still create passkeys through the browser: the passkey setup step during sign-in or sign-up, or the account portal. New accounts are always created through the browser sign-in (`/oauth2/auth`). In-app registration is for users who are signed in, including a new user straight after that browser sign-up (see [Registering a passkey from an attested app](/developer-tools/native-sign-in/app-attestation/#registering-a-passkey-from-an-attested-app) when the application requires attestation).
+
+## What the access token needs
+
+Both calls take the user's access token in the `Authorization` header. The token must meet all of these:
+
+- **Scope `passkeys:register`.** Ask for it when signing the user in, alongside your other scopes (for example `openid profile email offline passkeys:register`). Any front-end or mobile application can request it. It's kept across refreshes.
+- **No `audience`.** The token must be issued for Kinde itself. A token issued for your own API is refused with `INVALID_AUDIENCE`, because it's sent to that API and could leak from there.
+  - If the app requests an `audience` at sign-in, get a separate token without one for this call. After a browser sign-in, send the user through the browser again straight away, without `audience` and with `passkeys:register`. It reuses the browser session, so the user doesn't sign in again, and the new token carries the original sign-in time, so it's accepted within the same 10 minutes.
+  - After native sign-in, or with an ephemeral browser session (iOS `prefersEphemeralWebBrowserSession`), there's no session to reuse, and the user signs in again.
+- **A recent sign-in: within the last 10 minutes.**
+  - Refreshing the token doesn't move this time forward.
+  - Neither does a browser sign-in that reuses an existing session, which carries the time the user last signed in or stepped up on that session.
+  - Offer "Add a passkey" right after sign-in. Later, on `REAUTHENTICATION_REQUIRED`, send the user through the browser with `prompt=login` (or `max_age=0`), then retry.
+- **A user's token from an application with native sign-in turned on.** Passkeys must be enabled for the environment. If the organization the token is for has its own passkey settings, they apply instead.
+
+If the app's tokens are bound with DPoP, send the token as `Authorization: DPoP <token>` with a `DPoP` proof for each call (see [DPoP](/developer-tools/native-sign-in/dpop/)). Otherwise send `Authorization: Bearer <token>`.
+
+## 1. Get the creation options
+
+```http
+POST /account_api/v1/passkeys/registration/options
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{}
+```
+
+The body is optional. On success the response is **HTTP 200**:
+
+```json
+{
+  "registration_session": "<registration_session>",
+  "public_key": {
+    "rp": { "id": "auth.example.com", "name": "..." },
+    "user": { "id": "...", "name": "...", "displayName": "..." },
+    "challenge": "...",
+    "pubKeyCredParams": [ { "type": "public-key", "alg": -7 }, "..." ],
+    "timeout": 60000,
+    "excludeCredentials": [ { "type": "public-key", "id": "..." } ],
+    "authenticatorSelection": {
+      "residentKey": "required",
+      "requireResidentKey": true,
+      "userVerification": "required"
+    },
+    "attestation": "none",
+    "hints": ["client-device"]
+  }
+}
+```
+
+- `public_key` is a standard WebAuthn `PublicKeyCredentialCreationOptionsJSON`, with binary fields in base64url. Don't change it.
+- `excludeCredentials` lists the passkeys the user already has, so the OS can refuse to create a second one on the same device.
+- Treat `registration_session` as an opaque string and send it back unchanged.
+- **Time limit:** finish within 5 minutes.
+- **One active registration:** calling options again replaces the earlier `registration_session` for this user and app.
+
+Call it on the domain the app signs in on. The passkey is created for that domain.
+
+## 2. Run the passkey prompt
+
+- **Android:** pass `public_key` as the request JSON to Credential Manager (`CreatePublicKeyCredentialRequest`). Its result is already the registration response JSON.
+- **iOS:** create the request with `ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rp.id).createCredentialRegistrationRequest(challenge:name:userID:)`. Decode `challenge` and `user.id` from base64url, and set `userVerificationPreference = .required`.
+  - AuthenticationServices doesn't return JSON.
+  - Build the registration response from the `ASAuthorizationPlatformPublicKeyCredentialRegistration`: `id` and `rawId` from `credentialID`, `response.clientDataJSON` from `rawClientDataJSON`, and `response.attestationObject` from `rawAttestationObject`. All are base64url, with `"type": "public-key"`.
+
+The user confirms with their device unlock. User verification is required, so a passkey created without it is refused.
+
+## 3. Verify and save the passkey
+
+Send the same access token, the `registration_session`, and the platform's result as `credential`, in WebAuthn `RegistrationResponseJSON` form.
+
+```http
+POST /account_api/v1/passkeys/registration/verify
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "registration_session": "<registration_session>",
+  "credential": {
+    "id": "...",
+    "rawId": "...",
+    "type": "public-key",
+    "response": {
+      "clientDataJSON": "...",
+      "attestationObject": "...",
+      "transports": ["internal", "hybrid"]
+    },
+    "clientExtensionResults": {}
+  }
+}
+```
+
+An iOS install that attested with App Attest also sends `app_attest_assertion` and `app_attest_client_data` in this body (see [Registering a passkey from an attested app](/developer-tools/native-sign-in/app-attestation/#registering-a-passkey-from-an-attested-app)).
+
+- **One attempt only:** once the request passes the token, DPoP and client attestation header checks, the `registration_session` is used up, whether the passkey is then accepted or not. That includes refusals for the passkey's app (`passkey_origin_mismatch`) or the App Attest assertion (`assertion_rejected`). To try again, start over from step 1. A refusal before that, such as `USE_DPOP_NONCE` or `INVALID_REQUEST`, leaves it usable: retry with the same `registration_session`.
+- The passkey must come from one of the application's registered apps, for the domain called, with the user verified.
+- If the application only accepts device-bound passkeys, a synced passkey is refused with `PASSKEY_REQUIREMENT_NOT_MET`. It would be refused at sign-in anyway.
+
+On success the response is **HTTP 201**:
+
+```json
+{
+  "id": "<passkey id>",
+  "credential_device_type": "multi_device",
+  "credential_backed_up": true
+}
+```
+
+- `credential_device_type`: `multi_device` if the passkey can sync to the user's other devices (iCloud Keychain, Google Password Manager), `single_device` if it stays on this one.
+- `credential_backed_up`: whether it's synced now.
+
+The user can now sign in with it through [native sign-in](/developer-tools/native-sign-in/native-passkey-sign-in/).
+
+## Registration errors
+
+Errors are JSON in this shape:
+
+```json
+{ "errors": [ { "code": "SCOPE_MISSING", "message": "Scope is missing: passkeys:register" } ] }
+```
+
+Branch on `code`. `message` is for logs and can change. A 401 also carries a `WWW-Authenticate` header (RFC 6750 / RFC 9449).
+
+| `code` | Status | Meaning | What the app should do |
+| --- | --- | --- | --- |
+| `TOKEN_ERROR` | 401 | Missing, invalid, expired or revoked access token, or a token sent with the wrong scheme (a DPoP-bound token sent as `Bearer`) | Refresh the token and retry once. If it fails again, sign the user in |
+| `INVALID_DPOP_PROOF` | 401 | The token is DPoP-bound and the `DPoP` proof is missing, invalid, already used, or signed by another key | Send a fresh proof from the token's key |
+| `USE_DPOP_NONCE` | 401 | The proof doesn't carry the key's current nonce for this API. Asked of a native sign-in's token, and of a browser sign-in's token that sends a client attestation while the application requires attestation | Retry once with the `DPoP-Nonce` from this response |
+| `ATTESTATION_REQUIRED` | 401 | The application requires app attestation and no `OAuth-Client-Attestation` was sent. A bearer token can't carry one: the token must be DPoP-bound to the attested key | Send the install's client attestation, with a DPoP-bound token |
+| `ATTESTATION_INVALID` | 401 | The `OAuth-Client-Attestation` was refused, or (on verify) the App Attest assertion or the passkey's app doesn't match. The `WWW-Authenticate` header carries a `kinde_reason` | See [App attestation errors](/developer-tools/native-sign-in/app-attestation/#app-attestation-errors) |
+| `SCOPE_MISSING` | 403 | The token wasn't granted `passkeys:register` | Sign in again, requesting the scope |
+| `INVALID_AUDIENCE` | 403 | The token was issued for an API (it has an `audience`) | Get a token without `audience` (see [What the access token needs](#what-the-access-token-needs)) |
+| `USER_TOKEN_REQUIRED` | 403 | The token doesn't belong to a user | Use the user's access token |
+| `NATIVE_SIGN_IN_NOT_ALLOWED` | 403 | The token's application isn't public, native sign-in is off, or no app is registered | Fix the application setup |
+| `PASSKEYS_NOT_ENABLED` | 403 | Passkeys are off for the environment or the organization | Hide the option |
+| `REAUTHENTICATION_REQUIRED` | 403 | The user last signed in more than 10 minutes ago | Sign in again through the browser with `prompt=login`, then retry |
+| `ATTESTATION_INVALID` | 403 | The token's install attested, but its attestation no longer holds (expired, revoked, the app changed or was removed) | Make a new key, attest it and sign in again |
+| `INVALID_REQUEST` | 400 | The body isn't valid JSON, or a field is missing | Fix the request |
+| `INVALID_SESSION` | 400 | `registration_session` is unknown, expired, already used, replaced, or for another user or app | Start again from step 1 |
+| `INVALID_CREDENTIAL` | 400 | `credential` isn't a WebAuthn registration response | Fix how the credential is serialized |
+| `VERIFICATION_FAILED` | 400 | The passkey isn't from one of the application's apps, is for another domain, the user wasn't verified, or the challenge doesn't match | Show an error. Check the app registration and the domain |
+| `PASSKEY_REQUIREMENT_NOT_MET` | 400 | The application accepts only device-bound passkeys, and this one syncs | Tell the user to save the passkey on this device only |
+| `CREDENTIAL_EXISTS` | 409 | This passkey is already registered | Treat as done |
+| `ROUTE_NOT_FOUND` | 404 | Native passkey registration isn't available in this environment | Hide the option, or use the browser |
+| (none) | 429 | Throttled | Retry later |
+| `SERVER_ERROR` | 500 | Server fault | Retry later |
+
+The OS can also cancel the prompt (the user dismissed it, or a passkey for this account already exists on the device). Then don't call verify. The `registration_session` expires on its own.
