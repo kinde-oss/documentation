@@ -28,7 +28,7 @@ keywords:
 ai_summary: "Developer guide to DPoP (RFC 9449) for Kinde native sign-in. Explains generating a non-exportable ES256 key in Android Keystore or the iOS Secure Enclave, getting DPoP-bound tokens at the code exchange, which endpoints issue and require DPoP nonces, building the DPoP proof, and calling APIs with a bound token. DPoP is required for app attestation."
 ---
 
-DPoP (RFC 9449) binds the user's tokens to a key that never leaves the phone, so a copied access or refresh token is useless without it. It's available to applications with native sign-in turned on and at least one registered app, and the app opts in by sending proofs. Other applications ignore the `DPoP` header and keep getting bearer tokens. [App attestation](/developer-tools/native-sign-in/app-attestation/) needs DPoP.
+DPoP (RFC 9449) binds the user's tokens to a key that never leaves the phone. A copied refresh token is useless without that key. A copied access token is useless only where the endpoint checks the proof: Kinde's in-app passkey registration endpoints, and your own APIs if they verify DPoP. Other Kinde endpoints, such as `/oauth2/user_profile` and the rest of the Account API, accept the access token as a bearer token (see [Using a bound token](#using-a-bound-token)). It's available to applications with native sign-in turned on and at least one registered app, and the app opts in by sending proofs. Other applications ignore the `DPoP` header and keep getting bearer tokens. [App attestation](/developer-tools/native-sign-in/app-attestation/) needs DPoP.
 
 ## The key
 
@@ -80,4 +80,4 @@ A compact JWS, newly signed for every request:
 
 Send `Authorization: DPoP <access_token>` and a `DPoP` proof with `ath` on both registration calls. A bound token sent as `Bearer`, or with a proof from another key, is refused with 401.
 
-For other Kinde endpoints, such as `/oauth2/user_profile` and the rest of the Account API, keep sending the access token as `Authorization: Bearer <access_token>`, without a `DPoP` proof.
+For other Kinde endpoints, such as `/oauth2/user_profile` and the rest of the Account API, keep sending the access token as `Authorization: Bearer <access_token>`, without a `DPoP` proof. These endpoints don't check the binding, so there a copied access token works without the key until it expires.
