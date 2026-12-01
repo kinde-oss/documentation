@@ -1,0 +1,120 @@
+---
+page_id: ceba7fcf-4196-4fbf-b579-06df1ed9511a
+title: Passkeys for SSO and social connections
+sidebar:
+  order: 9
+  label: Passkeys for SSO and social
+relatedArticles:
+  - df85ffe2-19aa-4f3a-b94e-ddd86452ef79
+  - 6d6f3f56-5e6d-4255-a0a6-92dcaad5d0c5
+tableOfContents:
+  maxHeadingLevel: 3
+description: "Offer passkeys to users of enterprise SSO and social connections, let a passkey stand in for home realm discovery, and detect when the IdP was skipped"
+featured: false
+deprecated: false
+topics:
+  - authenticate
+  - authentication-methods
+  - passkeys
+  - enterprise-connections
+sdk: []
+languages: []
+audience:
+  - developer
+  - product-manager
+  - security-engineer
+complexity: intermediate
+keywords:
+  - passkeys
+  - SSO
+  - enterprise connections
+  - social connections
+  - home realm discovery
+  - is_passkey_allowed
+  - sso_skipped_connection_id
+  - Allow passkeys for users of this connection
+ai_summary: "Guide to the Allow passkeys for users of this connection option on Kinde enterprise and social connections. Explains how users get a passkey (after credentials sign-in, after SSO or social sign-in when the connection allows it, or from the self-serve portal), what the option does for enterprise versus social connections, the conditions under which a passkey is used instead of the identity provider when home realm discovery would send the user there, organizations that use their own connections, MFA exemptions, the security caveat that a passkey sign-in does not contact the IdP, and the sso_skipped_connection_id token claim with how to require the IdP again using connection_id and prompt=login."
+updated: 2026-12-01
+---
+
+<Aside type="upgrade">
+Passkeys require a [Kinde paid plan](https://kinde.com/pricing/).
+</Aside>
+
+By default, only users who sign in with credentials (email, password, username or a phone code) are offered a passkey. You can also offer passkeys to users of your enterprise SSO and social connections, one connection at a time. For enterprise connections, those users can then sign in with their passkey instead of being sent to their identity provider (IdP), in the browser or [in your native app](/authenticate/authentication-methods/native-passkey-sign-in/).
+
+## How users get a passkey
+
+Users create passkeys in the browser, or [in your native app](/developer-tools/native-sign-in/in-app-passkey-registration/) once signed in. With [passkeys turned on](/authenticate/authentication-methods/passkeys/) for the environment or their organization, a user is offered a passkey:
+
+- **After signing in with credentials.**
+- **After signing in through an enterprise or social connection**, if that connection allows passkeys (below).
+- **From the self-serve portal**, in the Passkeys section of their profile. This needs your app to link users to the portal and the portal's **User profile** page to be on. The portal follows the environment's passkey policy, not an organization's.
+
+With **Optional**, a user who skips the offer once isn't offered a passkey again after any sign-in, including through a connection you allow later. They can still add one from the self-serve portal. With **Mandatory**, they're asked until they set one up.
+
+A passkey belongs to the domain the browser sign-in ran on: your Kinde domain or your custom domain.
+
+## Allow passkeys for a connection
+
+The option is off by default.
+
+1. Go to **Settings > Environment > Authentication**, find the connection and select **Configure**.
+2. In the **Passkeys** section, turn on **Allow passkeys for users of this connection**.
+3. Select **Save**.
+
+SSO connections that organizations set up themselves are listed with the organization's name. You turn the option on for them the same way, and organization admins can't change it. You can also set `is_passkey_allowed` on a connection with the [Kinde Management API](/kinde-apis/management/#tag/connections).
+
+What the option does depends on the connection type:
+
+| Connection | What users get |
+| --- | --- |
+| Enterprise (Microsoft Entra ID, SAML, OpenID Connect) | Passkey setup after signing in through the connection. Then, when [home realm discovery](/authenticate/enterprise-connections/home-realm-discovery/) would send them to the IdP, they can sign in with the passkey instead. |
+| Social (Google, Apple, GitHub, custom OAuth 2.0 and others) | Passkey setup after signing in. Home realm discovery never sends users to a social connection, so there's nothing to skip. They can then sign in with the passkey, including in your native app. |
+
+If the passkey policy is **Mandatory**, these users can't skip the setup either.
+
+## When a passkey is used instead of the identity provider
+
+For an enterprise connection, a passkey sign-in completes without the IdP only when all of these hold. Otherwise, the user goes to the IdP as usual:
+
+- The connection allows passkeys.
+- The IdP has signed the user in through this connection at least once since this option was released. Earlier sign-ins, and password or email-code sign-ins, don't count. Users you imported or pre-provisioned go to the IdP until they have signed in through it.
+- For a connection an organization owns, the user is an active member of that organization.
+- For the organization the sign-in is for (the `org_code` your app sends, or the organization a per-organization custom domain belongs to), the user is an active member of it.
+- The sign-in request doesn't name the connection with `connection_id`. Naming it always sends the user to the IdP (see [Require the identity provider for sensitive actions](#require-the-identity-provider-for-sensitive-actions)).
+
+A passkey used instead of the IdP doesn't by itself make someone a member of an organization: auto-join and self-join are skipped. An invitation still works.
+
+If an organization requires MFA but exempts the connection, a passkey used instead of that connection is exempt only when the passkey verified the user with a PIN or biometrics. A security key tapped without a PIN is asked for MFA.
+
+<Aside type="warning" title="A passkey sign-in doesn't contact the identity provider">
+
+If you disable a user in your IdP, they can still sign in with a passkey. When someone leaves, also suspend or delete the user in Kinde. If you use [directory sync (SCIM)](/authenticate/enterprise-connections/scim-directory-sync/), deprovisioning suspends them for you. Your app can also see in the token when the IdP was skipped, and require it for sensitive actions (below).
+
+</Aside>
+
+## Organizations that use their own connections
+
+If an organization has connections enabled for it (its own or shared ones, so its **Authentication** page lists them instead of saying it uses the environment's methods), a passkey sign-in to that organization works only when the passkey is used instead of one of those SSO connections, as above. Any other passkey sign-in to the organization is refused, in the browser too. Those users sign in through the browser with the organization's connections.
+
+Passkeys aren't a connection, so you can't enable them on the organization's **Authentication** page.
+
+## Detect when the identity provider was skipped
+
+When a passkey was used instead of an enterprise connection, the user's tokens carry `sso_skipped_connection_id`: the ID of the skipped connection, the same `conn_…` ID shown in the connection settings and returned by the Management API.
+
+- It stays on tokens from a refresh and, for browser sign-ins, when another app reuses the session.
+- Its absence doesn't prove the IdP was used.
+- `amr` is still `passkey` (or `pop`) on these sign-ins, because that's how the user authenticated. See [Authentication claims](/developer-tools/about/using-kinde-without-an-sdk/#authentication-claims).
+- A [token customization workflow](/workflows/example-workflows/user-token-generation/) can overwrite `amr`, `acr` and `sso_skipped_connection_id`. If you rely on them, make sure your workflows don't set them.
+
+### Require the identity provider for sensitive actions
+
+Treat `sso_skipped_connection_id` as "the identity provider didn't check this sign-in". Your app can allow the action, refuse it, or send the user back through the IdP:
+
+1. Open the browser sign-in at `/oauth2/auth` with your usual parameters plus `connection_id=<value of sso_skipped_connection_id>` and `prompt=login`. Native sign-in can't do this.
+2. A passkey can't be used instead of a connection the request names. If the application has **Use your own sign-up and sign-in screens** on, and the connection is enabled for the application or for the organization you name with `org_code`, Kinde sends the user straight to the IdP. Otherwise, the user usually sees the Kinde sign-in page, where they can choose another method.
+3. The new tokens don't have `sso_skipped_connection_id`. A sign-in with another method on the Kinde page also leaves it out, so check `amr` too if it matters which method was used.
+
+Send both parameters. Without `prompt=login`, Kinde reuses the user's existing session and returns a token with the claim again. If the user still has a live session at their IdP, the IdP may sign them straight back in without showing a screen. A user disabled at the IdP is refused there.

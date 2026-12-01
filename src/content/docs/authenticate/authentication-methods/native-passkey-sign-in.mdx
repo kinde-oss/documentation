@@ -2,7 +2,7 @@
 page_id: 6d6f3f56-5e6d-4255-a0a6-92dcaad5d0c5
 title: Sign in with passkeys in native apps
 sidebar:
-  order: 9
+  order: 10
   label: Passkeys in native apps
 relatedArticles:
   - df85ffe2-19aa-4f3a-b94e-ddd86452ef79
@@ -50,7 +50,8 @@ You set this up per application, on the application's **Native apps** tab. Your 
 
 - **A front-end or mobile application.** The **Native apps** tab is shown only for these applications.
 - **Passkeys enabled for the environment.** See [Enable Passkeys to sign in users](/authenticate/authentication-methods/passkeys/). If an organization overrides the passkey policy, its setting applies to its users.
-- **An iOS or Android app** that uses the platform passkey APIs: `ASAuthorizationPlatformPublicKeyCredentialProvider` on iOS, Credential Manager on Android.
+- **An iOS or Android app** that uses the platform passkey APIs: `ASAuthorizationPlatformPublicKeyCredentialProvider` on iOS 16 or later, Credential Manager on Android 9 or later with Google Play services.
+- **Users who already have a passkey.** Native sign-in only uses existing passkeys. New users, and users without a passkey yet, sign in once in the browser, where Kinde can offer to create one. To offer passkeys to users of your SSO and social connections too, see [Passkeys for SSO and social connections](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/).
 
 ## Turn on native sign-in
 
@@ -77,7 +78,7 @@ If you turn off **Enable native sign-in**:
 Under **Accepted passkeys**, choose:
 
 - **Any passkey** (default): includes passkeys synced by Google Password Manager or iCloud Keychain.
-- **Device-bound only**: only passkeys that never leave the device, such as security keys like YubiKey. Kinde reads this from the passkey itself: a passkey that can be backed up or synced is refused, both at sign-in and when the user adds a passkey in the app.
+- **Device-bound only**: only passkeys that never leave the device, in practice security keys like YubiKey. Kinde reads this from the passkey itself: a passkey that can be backed up or synced is refused, both at sign-in and when the user adds a passkey in the app. That includes passkeys in iCloud Keychain, Google Password Manager or another passkey manager, even ones that haven't synced yet.
 
 This setting applies to native sign-in only. Sign-in through the browser is unaffected.
 
@@ -102,10 +103,12 @@ Because this setting switches off environment and organization MFA for these sig
 
 1. On the **Native apps** tab, in the **Android apps** section, select **Add Android app**.
 2. Enter the **Package name**, the Android application ID (for example `com.example.app`).
-3. Enter the **SHA-256 certificate fingerprints** of the keys that sign your app, one per line (for example `14:6D:E9:...:44:E5`, with or without the colons). Usually this is both your upload key and your Play App Signing key. You can add up to 10.
+3. Enter the **SHA-256 certificate fingerprints** of the keys that sign your app, one per line (for example `14:6D:E9:...:44:E5`, with or without the colons). Usually this is both your upload key and your Play App Signing key (Play Console > **Setup** > **App signing**). Debug builds need the debug keystore's fingerprint too. `./gradlew signingReport` prints your local keys' fingerprints. You can add up to 10.
 4. Select **Save**.
 
 While native sign-in is on for the application, Kinde lists the app in `https://<your-domain>/.well-known/assetlinks.json`, which lets it use passkeys for your domain. If the app also declares Android App Links for the domain in its manifest, it can open the domain's links too.
+
+Kinde matches Android apps by signing certificate, not by package name. Android checks the package name against `assetlinks.json` on the device, but only register certificates that sign apps you control.
 
 You can register the same app only once per application. To change its fingerprints, remove the app and add it again. Users signed in on its attested installs are signed out when you remove it (see [Remove a native app](#remove-a-native-app)).
 
@@ -121,12 +124,13 @@ While native sign-in is on for the application, Kinde lists the app in `https://
 
 <Aside type="warning">
 
-Apple's file lists apps for the whole domain, not per application. Every iOS app listed for the environment can therefore sign in natively to any application that has at least one iOS app, unless that application [requires app attestation](#require-app-attestation).
+Apple's file lists apps for the whole domain, not per application, and iOS doesn't tell Kinde which app is asking. Every iOS app listed for the environment can therefore sign in natively to any application that has at least one iOS app, and receive its tokens, unless that application [requires app attestation](#require-app-attestation). Your application's client ID isn't a secret, and checking a token's `azp` claim doesn't stop this. Only register iOS apps you control, or use separate Kinde environments.
 
 </Aside>
 
 ## Domains and limits
 
+- After saving, open `https://<your-domain>/.well-known/assetlinks.json` and `https://<your-domain>/.well-known/apple-app-site-association` in a browser to check your app is listed. Apple and Google cache these files, so a change can take a while to reach devices. A removed iOS app can keep signing in until Apple refreshes its copy.
 - Kinde serves both files on your Kinde domain and on each of your [custom domains](/build/domains/pointing-your-domain/). A passkey belongs to the domain it was created on, so your app must use passkeys for the same domain it signs in on, and on iOS that domain must be in its Associated Domains.
 - Each application can have up to 10 native apps, iOS and Android together. At the limit, the **Add Android app** and **Add iOS app** buttons are hidden until you remove one.
 - You can also manage native sign-in and native apps with the [Kinde Management API](/kinde-apis/management/#tag/applications), for example to script app registration.
@@ -195,5 +199,6 @@ Native sign-in handles the passkey step only. The app falls back to the browser 
 
 - MFA, unless you [skip it for native passkey sign-ins](#skip-mfa-for-native-passkey-sign-ins).
 - Choosing an organization.
-- Signing in through SSO, when the user's email domain is a home realm domain of an enterprise connection. A passkey can stand in for SSO only if that connection has **Allow passkeys for users of this connection** turned on, and the user has signed in through the connection before. For a connection an organization owns, the user must also be a member of that organization.
+- Signing in through SSO, when the user's email domain is a home realm domain of an enterprise connection, unless the passkey can be used instead of the identity provider. See [Passkeys for SSO and social connections](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/#when-a-passkey-is-used-instead-of-the-identity-provider).
+- Signing in to an organization that uses its own connections, unless the passkey stands in for one of its SSO connections ([details](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/#organizations-that-use-their-own-connections)).
 - Signing up. New accounts are always created through the browser. After that, the user can [add a passkey from inside the app](/developer-tools/native-sign-in/in-app-passkey-registration/).

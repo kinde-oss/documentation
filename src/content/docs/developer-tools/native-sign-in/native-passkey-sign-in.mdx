@@ -41,14 +41,24 @@ Your iOS or Android app can sign a user in with a passkey, and add a passkey to 
 - **Your iOS or Android app must be registered with the application.** While native sign-in is on, Kinde publishes it in the domain's `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`, which lets the app use passkeys for that domain. Passkey requests from an app that isn't registered are refused. On iOS, any app listed in the domain's `apple-app-site-association` (registered on any application in the environment with native sign-in on) can also complete sign-in to an application that has an iOS app, unless that application requires app attestation. See [Register your iOS app](/authenticate/authentication-methods/native-passkey-sign-in/#register-your-ios-app).
 - **Passkeys must be turned on for the environment.** See [Enable Passkeys to sign in users](/authenticate/authentication-methods/passkeys/).
 - **App attestation is off by default.** Native sign-in works without it. To use it, see [App attestation](/developer-tools/native-sign-in/app-attestation/).
+- **The user already has a passkey.** Native sign-in only uses existing passkeys. Users create one in the browser (see [How users get a passkey](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/#how-users-get-a-passkey)), or [in the app](/developer-tools/native-sign-in/in-app-passkey-registration/) once signed in.
+
+## Platform setup
+
+Do this once:
+
+- **iOS 16 or later:** add the **Associated Domains** capability with `webcredentials:<the domain your app signs in on>`, host only, for example `webcredentials:yourbusiness.kinde.com`.
+- **Android 9 or later, with Google Play services:** add the Jetpack Credential Manager libraries (`androidx.credentials:credentials` and `androidx.credentials:credentials-play-services-auth`). Android checks your app's signing certificate against `assetlinks.json`, so sign with a key whose fingerprint you registered.
+
+Use one domain throughout. A passkey belongs to the domain it was created on: your Kinde domain or your custom domain. Send sign-in requests to the same domain your app uses in its platform setup. Your domain and client ID are on the application's **Details** page: **Domain** (or **Custom domain** if you use one) and **Client ID**.
 
 ## Signing in
 
-Send every request to `POST /oauth2/authorize_challenge` on your Kinde domain, as `application/x-www-form-urlencoded`.
+Send steps 1 and 3 to `POST https://<your domain>/oauth2/authorize_challenge`, as `application/x-www-form-urlencoded`. The flow is: start, show the passkey prompt, finish, then exchange the code. Only `insufficient_authorization` continues natively. `redirect_to_web` hands the sign-in to the browser (see [Fall back to the browser](#fall-back-to-the-browser)).
 
 ## 1. Start the sign-in
 
-Send the parameters you would send to `/oauth2/auth`. `response_type=code` and PKCE with `S256` are required.
+Send the parameters you would send to `/oauth2/auth`. `response_type=code` and PKCE with `S256` are required. Keep the `code_verifier` on the device for step 4.
 
 ```http
 POST /oauth2/authorize_challenge
@@ -59,16 +69,17 @@ client_id=<client_id>&response_type=code&redirect_uri=myapp://callback
 &code_challenge_method=S256&nonce=<nonce>
 ```
 
-Supported parameters: `client_id`, `response_type`, `redirect_uri`, `scope`, `code_challenge`, `code_challenge_method`, `nonce`, `audience`, `org_code`, `lang`.
+Supported parameters: `client_id`, `response_type`, `redirect_uri`, `scope`, `code_challenge`, `code_challenge_method`, `nonce`, `audience`, `org_code`, `lang`. Use one of the application's allowed callback URLs as `redirect_uri`.
 
 - **Unsupported parameters:** `prompt`, `max_age`, `acr_values`, `request` and `request_uri` are refused with `invalid_request`.
 - **Browser-only parameters:** `connection_id`, `start_page`, `is_create_org`, `org_name`, `is_invitation` and `invitation_code` return `redirect_to_web`, because those flows need the browser.
 - **`state`:** it isn't needed and is ignored. The code comes back in the response body, and PKCE binds it to your app.
-- **Anything else** is ignored.
+- **Anything else** is ignored, including `login_hint`.
+- **`nonce`:** if you send one with the `openid` scope, make it at least 8 characters. A shorter one isn't checked until the token exchange (step 4), which then fails with `insufficient_entropy`, after the user has used their passkey.
 
 If your app uses [DPoP](/developer-tools/native-sign-in/dpop/), send a `DPoP` proof with this request; it binds the whole sign-in to the app's key. If it uses [app attestation](/developer-tools/native-sign-in/app-attestation/), also send the `OAuth-Client-Attestation` header, here and on every request that follows.
 
-The response is **HTTP 403** with `insufficient_authorization`. That is expected: it means "now do the passkey step".
+The response is **HTTP 403** with `insufficient_authorization`. That is expected: it means "now do the passkey step". Read the JSON body even if your HTTP client treats non-2xx responses as errors.
 
 ```json
 {
@@ -90,7 +101,44 @@ Treat `auth_session` as an opaque string and send it back unchanged.
 
 ## 2. Run the passkey prompt
 
-Pass `webauthn.publicKey` to Credential Manager (Android) or `ASAuthorizationPlatformPublicKeyCredentialProvider` (iOS). The user picks a passkey and confirms with their device unlock.
+Pass `webauthn.publicKey` to the platform. The user picks a passkey and confirms with their device unlock.
+
+If the user has no passkey for your domain, or cancels, the platform returns an error and nothing reaches Kinde: open the browser sign-in. On Android that's `NoCredentialException` or `GetCredentialCancellationException`; on iOS, an `ASAuthorizationError`.
+
+**Android.** Credential Manager returns the assertion already as WebAuthn JSON:
+
+```kotlin
+val option = GetPublicKeyCredentialOption(requestJson = publicKeyJson) // webauthn.publicKey as a JSON string
+val result = credentialManager.getCredential(context, GetCredentialRequest(listOf(option)))
+val assertionJson = (result.credential as PublicKeyCredential).authenticationResponseJson
+```
+
+**iOS.** Build the WebAuthn JSON from the assertion yourself:
+
+```swift
+let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpId)
+let request = provider.createCredentialAssertionRequest(challenge: challengeData) // base64url-decoded challenge
+let controller = ASAuthorizationController(authorizationRequests: [request])
+controller.delegate = self
+controller.presentationContextProvider = self
+controller.performRequests(options: .preferImmediatelyAvailableCredentials)
+
+// In authorizationController(controller:didCompleteWithAuthorization:)
+let c = authorization.credential as! ASAuthorizationPlatformPublicKeyCredentialAssertion
+let assertion: [String: Any] = [
+  "id": c.credentialID.base64URLEncoded(),
+  "rawId": c.credentialID.base64URLEncoded(),
+  "type": "public-key",
+  "response": [
+    "authenticatorData": c.rawAuthenticatorData.base64URLEncoded(),
+    "clientDataJSON": c.rawClientDataJSON.base64URLEncoded(),
+    "signature": c.signature.base64URLEncoded(),
+    "userHandle": c.userID.base64URLEncoded()
+  ]
+]
+```
+
+`base64URLEncoded()`, and decoding `challenge` into `challengeData`, are your own helpers: base64url uses `-` and `_` and no padding. `.preferImmediatelyAvailableCredentials` makes a user without a passkey get an error, instead of a sheet offering a passkey from a nearby device. This example covers passkeys on the device. To also accept security keys, add an `ASAuthorizationSecurityKeyPublicKeyCredentialProvider` request and handle its credential type.
 
 ## 3. Finish the sign-in
 
@@ -105,6 +153,7 @@ client_id=<client_id>&auth_session=<auth_session>
 ```
 
 - **Time limit:** send this within 5 minutes of step 1.
+- **Size:** keep the request body under 64 KB. An assertion is a few kilobytes.
 - **DPoP:** if step 1 sent a proof, send a proof from the same key here, with the `nonce` claim set to the `DPoP-Nonce` header of step 1's response.
 - **iOS with app attestation:** also send `app_attest_assertion` and `app_attest_client_data` (see [Sign-in with an attested app](/developer-tools/native-sign-in/app-attestation/#sign-in-with-an-attested-app)).
 - **One attempt only:** an `auth_session` is used up by the first passkey check, whether it succeeds or fails. To try again, start over from step 1. A refusal before the passkey is checked (`use_dpop_nonce`, `invalid_dpop_proof`, `invalid_client_attestation`, `use_fresh_attestation`, `invalid_request`) leaves it usable until it expires.
@@ -119,17 +168,28 @@ If the sign-in is bound to a key, the response also has a `DPoP-Nonce` header fo
 
 ## 4. Exchange the code for tokens
 
-Call `POST /oauth2/token` with `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri` and `client_id`, as in any PKCE flow. The tokens are the same as for a browser sign-in. To get tokens bound to the app's key, add a `DPoP` header (see [DPoP](/developer-tools/native-sign-in/dpop/)).
+Call `POST /oauth2/token` with `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri` (the same as in step 1) and `client_id`, as in any PKCE flow. The tokens are the same as for a browser sign-in, including a refresh token if you asked for `offline`. To get tokens bound to the app's key, add a `DPoP` header (see [DPoP](/developer-tools/native-sign-in/dpop/)).
 
 If the sign-in was bound to a key in step 1, the code can only be exchanged with a proof from that key whose `nonce` is the `DPoP-Nonce` from step 3's response.
 
-## Sign-in policies
+## Fall back to the browser
 
-The sign-in runs through the same checks as the browser sign-in. If the user needs a step the app can't show, such as MFA or choosing an organization, the response is `redirect_to_web`. Fall back to the browser sign-in.
+Always build a browser fallback. A `redirect_to_web` answer means the sign-in needs a screen only the browser can show. It comes back from the start or the finish request, usually as **HTTP 403** (400 when passkeys are off), so branch on `error`, not on the status code.
 
-If the user's email domain is a home realm domain of an SSO connection, home realm normally sends them to their identity provider, so the response is `redirect_to_web`. A passkey can stand in for SSO only when that connection has **Allow passkeys for users of this connection** turned on, and only for a user who has signed in through that connection before (for a connection an organization owns, also only for its members). Then native sign-in completes with the passkey. Anyone else still gets `redirect_to_web`, after the passkey prompt. A passkey sign-in doesn't contact the identity provider, so disabling a user there doesn't stop it: remove their passkeys in Kinde as well.
+Open the normal browser sign-in at `/oauth2/auth` with the same parameters plus a `state` of at least 8 characters (the browser sign-in requires one), in `ASWebAuthenticationSession` (iOS) or a Custom Tab (Android). Handle the callback as you do today. Nothing from the native attempt carries over: the user signs in there, unless they already have a Kinde session in that browser, and completes any step native sign-in couldn't. If the user has no passkey yet, the browser sign-in can offer to create one, so native sign-in works next time.
 
-If the application only accepts device-bound passkeys, synced passkeys (iCloud Keychain, Google Password Manager) are refused with `access_denied`. This applies to native sign-in only. Browser sign-in is unaffected.
+You get `redirect_to_web` when, for example:
+
+- The user must complete MFA, unless the application [skips MFA for native passkey sign-ins](/authenticate/authentication-methods/native-passkey-sign-in/#skip-mfa-for-native-passkey-sign-ins).
+- The user must choose an organization. Send `org_code` to avoid this.
+- Your request includes a browser-only parameter (step 1), such as `start_page` or an invitation. `prompt`, including `prompt=create`, is refused with `invalid_request` instead.
+- Passkeys are off for the environment or the requested organization.
+- Home realm discovery sends the user to their SSO connection, and the passkey can't be used instead (see [Passkeys for SSO and social connections](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/#when-a-passkey-is-used-instead-of-the-identity-provider)).
+- The sign-in is refused after the passkey (`auth_error`), for example in an organization that [uses its own connections](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/#organizations-that-use-their-own-connections).
+
+`error_description` usually ends with the step that needs the browser in brackets, such as `(organization_selection)`. Without brackets, passkeys are off.
+
+If the application only accepts device-bound passkeys, synced passkeys are refused with `access_denied`. This applies to native sign-in only.
 
 ## Sign-in errors
 
@@ -138,8 +198,8 @@ All errors are JSON with `error` and, usually, `error_description`.
 | `error` | Status | Meaning | What the app should do |
 | --- | --- | --- | --- |
 | `insufficient_authorization` | 403 | Not an error: the passkey step is next | Continue with step 2 |
-| `redirect_to_web` | 403 | The sign-in needs the browser: MFA, choosing an organization, a browser-only parameter, passkeys are off, or the user's home realm SSO connection doesn't allow passkeys | Fall back to the browser sign-in (`/oauth2/auth`) |
-| `invalid_request` | 400 | Missing, repeated or unsupported parameter, or bad `webauthn_assertion` JSON | Fix the request |
+| `redirect_to_web` | 403 (400 when passkeys are off) | The sign-in needs the browser (see [Fall back to the browser](#fall-back-to-the-browser)) | Open the browser sign-in |
+| `invalid_request` | 400 | Missing, repeated or refused parameter, a `redirect_uri` the application doesn't allow, an `org_code` that doesn't match your custom domain's organization, a body that isn't form-encoded or is over 64 KB, or a `webauthn_assertion` that isn't JSON | Fix the request |
 | `use_dpop_nonce` | 400 | The `DPoP` proof doesn't carry the expected nonce | Retry once with the `DPoP-Nonce` from this response |
 | `invalid_dpop_proof` | 400 | The `DPoP` proof is missing, invalid, already used, or from another key | Send a fresh proof from the right key |
 | `invalid_client_attestation` | 400 | App attestation refused the request. `kinde_reason` says why | See [App attestation errors](/developer-tools/native-sign-in/app-attestation/#app-attestation-errors) |
@@ -148,10 +208,47 @@ All errors are JSON with `error` and, usually, `error_description`.
 | `invalid_client`, `invalid_scope` | 400 | Unknown client, or a scope the client can't request | Fix the request or the application settings |
 | `unauthorized_client` | 400 | The application isn't public, native sign-in is off, or no app is registered | Fix the application setup |
 | `invalid_session` | 400 | `auth_session` is expired, already used, or belongs to another client | Start again from step 1 |
-| `access_denied` | 400 | The passkey check failed, or the sign-in was refused | Show an error and let the user retry from step 1 |
-| `unsupported_endpoint` | 404 | Native sign-in isn't available for this environment | Use the browser sign-in |
+| `access_denied` | 400 | The passkey couldn't be verified (unknown passkey, malformed assertion, or a synced passkey when only device-bound ones are accepted), or the code couldn't be issued. Most sign-ins refused after a valid passkey return `redirect_to_web` (`auth_error`) instead | Show an error and let the user retry from step 1 |
+| `unsupported_endpoint` | 404 | Kinde has turned native sign-in off for this environment | Use the browser sign-in, and contact Kinde support if it persists |
 | (rate limited) | 429 | Too many sign-in requests for the environment | Back off and retry later |
 | `server_error` | 500 | Server fault | Retry later |
+
+## How a passkey sign-in shows up in tokens
+
+Tokens from native sign-in carry the same claims as a browser sign-in:
+
+- `amr` is `["passkey"]` when the passkey verified the user (PIN or biometrics), or `["pop"]` for a security key tapped without a PIN. `acr` is `phr` for `passkey`, and absent for `pop`. See [Authentication claims](/developer-tools/about/using-kinde-without-an-sdk/#authentication-claims).
+- `sso_skipped_connection_id` is set when the passkey was used instead of an enterprise connection. See [Detect when the identity provider was skipped](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/#detect-when-the-identity-provider-was-skipped).
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Always `redirect_to_web` (no brackets) | Passkeys are off for the environment or organization | Turn on passkeys |
+| `redirect_to_web` `(connection)` | Home realm discovery sends the user to their SSO connection, and the passkey can't be used instead | See [when a passkey is used instead of the identity provider](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/#when-a-passkey-is-used-instead-of-the-identity-provider) |
+| `redirect_to_web` naming an MFA step | The user must complete MFA | Use the browser fallback, or [skip MFA for native passkey sign-ins](/authenticate/authentication-methods/native-passkey-sign-in/#skip-mfa-for-native-passkey-sign-ins) |
+| `redirect_to_web` `(organization_selection)` | The user belongs to more than one organization and the request has no `org_code` | Send `org_code` in step 1, or turn on **Sign users in to most recent org** under **Settings > Environment > Policies** |
+| `redirect_to_web` `(auth_error)` | The passkey was accepted, but the sign-in was then refused, for example because of the user's access to the organization | Use the browser fallback. If it keeps happening for a user, check their organization membership, that the organization isn't suspended, the application's role-based access, and any workflow that runs at sign-in |
+| `redirect_to_web` `(pipeline_error)` | The sign-in was refused, for example because the user is suspended | Check the user in Kinde; use the browser fallback |
+| `unauthorized_client` | Native sign-in off, no app registered, or a back-end application | Check the [Native apps tab](/authenticate/authentication-methods/native-passkey-sign-in/) |
+| The platform prompt shows no passkey | The user has no passkey for this domain yet, or created it on a different domain (Kinde domain vs custom domain) | Open the browser sign-in on the domain your app uses |
+| iOS shows no passkeys, or the prompt fails | Associated Domains entry missing or wrong, or Apple hasn't refreshed `apple-app-site-association` yet | Check `webcredentials:<domain>` and the Team ID and Bundle ID. During development, `webcredentials:<domain>?mode=developer` skips Apple's cache for development-signed builds, once **Associated Domains Development** is on in the device's Developer settings |
+| Android passkey is refused | The app is signed with a key whose fingerprint isn't registered (often debug vs release, or Play App Signing) | Add that SHA-256 fingerprint, and check that **Enable native sign-in** is on |
+| `access_denied` with a synced passkey | **Accepted passkeys** is **Device-bound only** | Use a security key, or switch to **Any passkey** |
+| `invalid_session` | More than 5 minutes between start and finish, or a retry with a used `auth_session` | Start again from step 1 |
+
+## Testing checklist
+
+Work through this with a test user before release:
+
+- [ ] Passkeys are **Optional** or **Mandatory** under **Settings > Environment > Policies**.
+- [ ] Your SSO and social connections have **Allow passkeys for users of this connection** on, if their users should use passkeys.
+- [ ] **Enable native sign-in** is on for the application.
+- [ ] Your apps are listed in `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` on the domain your app uses.
+- [ ] A test user signs in once in the browser and creates a passkey.
+- [ ] Native sign-in completes and returns tokens, with `amr` = `["passkey"]` when the user confirms with a PIN or biometrics.
+- [ ] A user without a passkey (the platform prompt returns an error) and a user who must complete MFA (`redirect_to_web`) both reach your browser fallback, and it works.
+- [ ] For an SSO user whose passkey was used instead of the IdP, the token has `sso_skipped_connection_id`.
 
 ## Next steps
 
