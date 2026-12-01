@@ -25,7 +25,7 @@ keywords:
   - "billing workflow"
   - "stripe billing"
   - "pricing table"
-updated: "2026-04-14"
+updated: "2026-12-02"
 featured: false
 deprecated: false
 ai_summary: "Learn how to set up automatic downgrade eligibility checks using Kinde billing and workflows."
@@ -51,27 +51,37 @@ In this tutorial you’ll set up a way to check a customer’s feature usage, in
 ### Part 1: Prisma setup
 
 1. Go to your NextJS project in your terminal. (e.g, `cd kinde-nextjs-app-router-starter-kit`).
-2. Install the project dependencies with the following bash commands in your terminal. 
-This will install Prisma ORM, Zod validator utility, and initiate the Prisma database with SQLite database.
+2. Install Prisma Client, the SQLite adapter, the Zod validator utility, and TypeScript with the following bash command in your terminal.
 
-    <PackageManagers pkg='prisma' dev />
-    <PackageManagers pkg="@prisma/client zod" />
+    <PackageManagers pkg='@prisma/client@7 @prisma/adapter-better-sqlite3@7 zod typescript@5.9.3' />
+
+    <Aside>
+      Prisma 7 requires TypeScript version 5.4.0 or higher. The starter kit ships with an older version, so this command also updates `typescript`. We are using version 5.9.3 for this tutorial.
+    </Aside>
+
+3. Install Prisma as a dev dependency:
+
+    <PackageManagers pkg='prisma@7' dev />
+
+    This tutorial is written for Prisma 7, so the commands include the major version.
+
+4. Initialize your Prisma project with SQLite as the database provider:
+
+    <PackageManagers type='dlx' pkg='prisma@7' args='init --datasource-provider sqlite' />
+
+5. Open the `/prisma/schema.prisma` file with your favorite code editor and replace the contents with the following code and save changes. This will add a schema for your `Account` model with `id`, `name`, `accountNumber`, `kindeId`, and other helpful fields.
     
-    <PackageManagers type='dlx' pkg='prisma' args='init --datasource-provider sqlite' />
-    
-3. Open the `/prisma/schema.prisma` file with your favorite code editor and replace the contents with the following code and save changes. This will add a schema for your `Account` model with `id`, `name`, `accountNumber`, `kindeId`, and other helpful fields.
-    
-    ```graphql
+    ```prisma
     // This is your Prisma schema file,
     // learn more about it in the docs: https://pris.ly/d/prisma-schema
     
     generator client {
-      provider = "prisma-client-js"
+      provider = "prisma-client"
+      output   = "../src/generated/prisma"
     }
     
     datasource db {
       provider = "sqlite"
-      url      = env("DATABASE_URL")
     }
     
     model Account {
@@ -90,31 +100,65 @@ This will install Prisma ORM, Zod validator utility, and initiate the Prisma dat
     }
     ```
     
-4. Create a new `prisma.ts` file with the following command.
+    In Prisma 7, the database URL is read from the Prisma config file that the previous step created, so the `datasource` block has no `url`.
+
+6. Create a new `prisma.ts` file with the following command.
     
     ```bash
     mkdir -p src/lib
     touch src/lib/prisma.ts
     ```
     
-5. Add the following code to the new file and save changes. This code will create a single instance of the Prisma client when we are developing the app to avoid leaking resources.
+7. Add the following code to the new file and save changes. This code imports the Prisma client from the generated location, connects it to SQLite through the Better SQLite3 adapter, and creates a single instance of the Prisma client when we are developing the app to avoid leaking resources.
     
     ```tsx
-    import { PrismaClient } from "@prisma/client"
+    import { PrismaClient } from "../generated/prisma/client"
+    import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3"
     
-    const prisma = new PrismaClient()
+    const globalForPrisma = global as unknown as { prisma: PrismaClient }
     
-    const globalForPrisma = global as unknown as { prisma: typeof prisma }
+    const adapter = new PrismaBetterSqlite3({
+      url: process.env.DATABASE_URL,
+    })
+    
+    const prisma: PrismaClient =
+      globalForPrisma.prisma || new PrismaClient({ adapter })
     
     if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma
     
     export default prisma
     ```
     
-6. Run the following bash command in your terminal to migrate the Prisma database:
+8. Run the following bash command in your terminal to migrate the Prisma database:
     
-    <PackageManagers type='dlx' pkg='prisma' args='migrate dev --name init' />
+    <PackageManagers type='dlx' pkg='prisma@7' args='migrate dev --name init' />
     
+9. Generate the Prisma client with the following command:
+
+    <PackageManagers type='dlx' pkg='prisma@7' args='generate' />
+
+10. Open `next.config.js` and replace the contents with the following configuration:
+    
+    ```javascript
+    /** @type {import('next').NextConfig} */
+    const nextConfig = {
+      webpack: (config, { isServer }) => {
+        if (isServer) {
+          // Fix for Prisma 7 ESM imports in Next.js
+          // Resolve .js imports to .ts files in the generated Prisma client
+          config.resolve.extensionAlias = {
+            '.js': ['.js', '.ts', '.tsx'],
+            '.jsx': ['.jsx', '.tsx'],
+          };
+        }
+        return config;
+      },
+    };
+
+    module.exports = nextConfig;
+    ```
+    
+    This configuration is required for Prisma 7 to work correctly with Next.js, as Prisma 7 generates ESM-style imports with `.js` extensions that need to be resolved to `.ts` files.
 
 ### Part 2: Set up the user experience
 
