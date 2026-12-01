@@ -1,7 +1,7 @@
 ---
 page_id: f36bce4a-52bb-4785-865b-6b33356f9838
 title: Enable self-service portal for users
-description: Guide for enabling and configuring self-service portals for users including profile management, billing access, and generating portal links with SDK and Account API examples.
+description: Guide for enabling and configuring self-service portals for users including profile management, billing access, self-service MFA methods, and generating portal links with SDK and Account API examples.
 sidebar:
   order: 9
 tableOfContents:
@@ -69,7 +69,7 @@ Also, name changes might not appear in your app immediately if an old access tok
 
 Allows users to set up and reset their own multi-factor authentication (MFA) methods, for example, when they get a new phone or want to switch to an authenticator app. Without this, an admin needs to [reset MFA for the user](/manage-users/access-control/reset-multi-factor-authentication-for-a-user/).
 
-This module is off by default and is available on all Kinde plans. Turn it on in **Settings > Environment > Self-serve portal**. If you [override the portal settings for an organization](/build/organizations/self-serve-portal-per-org/), turn it on for that organization too.
+This module is off by default and is available on all Kinde plans. To turn it on, go to **Settings > Environment > Self-serve portal**, switch on **Multi-factor authentication** under **User self-management**, and select **Save**. If you [override the portal settings for an organization](/build/organizations/self-serve-portal-per-org/), turn it on for that organization too.
 
 When the module is on, the portal shows a **Multi-factor auth** page, listing the methods the user signs in with:
 
@@ -83,21 +83,23 @@ If neither applies, the page doesn't appear in the portal menu.
 - **Set up** a method that is allowed but that they don't have yet. These methods are listed under **Available methods** (or **Available for** followed by the organization name).
 - **Reset** a method they have. This removes it, and they can set it up again from the same page.
 
-Before any change, the user verifies it's them with a method they already have, or with one of their recovery codes. So a user who has lost their phone but kept their recovery codes can replace the method themselves.
+Before any change, the user verifies it's them with a method they already have, or with one of their recovery codes. So a user who has lost their phone but kept their recovery codes can replace the method themselves, within the limits in [Resetting the only method](#resetting-the-only-method).
 
-A user who has no method yet confirms it's them with a code sent to a confirmed email address they sign in with. Users who sign in only with a social or enterprise connection don't have one, so they can't set up their first method in the portal. They are asked to set it up the next time they sign in.
+A user who has no method yet confirms it's them with a code sent to a confirmed email address they sign in with. Users without one can't set up their first method in the portal, for example, users who sign in only with a phone number, a username, or a social or enterprise connection. They are asked to set it up the next time they sign in.
 
-The user then goes through the same screens they see when they set up MFA while signing in. This includes their recovery codes, if they haven't been shown a set yet and recovery codes are enabled, either in your [environment MFA settings](/authenticate/multi-factor-auth/enable-multi-factor-authentication/) or, for an organization that enforces its own MFA, in [the organization's settings](/authenticate/multi-factor-auth/mfa-per-org/). When they finish, they return to the portal. They need to finish within 15 minutes, in the same browser, while still signed in to the portal. These steps don't sign the user in to your app.
+The user then goes through the same screens they see when they set up MFA while signing in. If recovery codes are enabled and the user hasn't been shown a set yet, this includes their recovery codes. Recovery codes are set in your [environment MFA settings](/authenticate/multi-factor-auth/enable-multi-factor-authentication/), or in [the organization's settings](/authenticate/multi-factor-auth/mfa-per-org/) for an organization that enforces its own MFA.
 
-If the portal shows a method without **Set up** or **Reset**, and asks the user to sign out and sign in again, the user needs to sign in to the portal again before they can make changes.
+When they finish, they return to the portal. They need to finish within 15 minutes, in the same browser, while still signed in to the portal. These steps don't sign the user in to your app.
 
-#### When MFA is required
+If the user's portal session started before this feature was available, the page shows their methods without **Set up** or **Reset**, and asks them to sign out and sign in again. After that, they can make changes.
+
+#### Resetting the only method
 
 Where MFA is required (**Require multi-factor authentication** set to **Yes**, or an organization that enforces its own MFA), users can't reset their only method. To replace it, they set up another method first, then reset the old one. If only one method is allowed, they need to ask you to reset it for them.
 
 Roles and enterprise connections that are exempt from an organization's MFA are not taken into account here, so exempt members also can't reset their only method.
 
-Where MFA is optional, a user who resets their only method is asked to set up MFA, or to skip it, the next time they sign in. Their recovery codes are removed too, and they get a new set when they next set up a method. This is the same as when an admin resets it.
+Where MFA is optional, a user who resets their only method is asked to set up MFA, or to skip it, the next time they sign in. Their recovery codes are removed too. If recovery codes are enabled, they get a new set when they next set up a method. This is the same as when an admin resets it.
 
 #### Methods marked Not in use
 
@@ -110,7 +112,7 @@ Every time a user sets up or resets a method in the portal, Kinde:
 - sends them a security email. For an email method, Kinde also sends it to that method's own address. You can't turn this email off, but you can [change its content](/design/content-customization/email-content/#change-the-content-of-the-mfa-method-changed-email).
 - records the change in the [audit log](/manage-users/view-activity/view-audit-log/), for example, "Jane Smith set up MFA: SMS".
 
-Codes sent by SMS while users set up or reset a method count towards the same SMS allowance as [phone authentication](/authenticate/authentication-methods/phone-authentication/).
+SMS codes sent through Kinde's default SMS service while users verify, set up or reset a method count the same way as sign-in SMS: towards the Free plan limit of 10 SMS per month, and billed per message on paid plans. One change can send two codes, one to verify and one to set up the new method. See [phone authentication](/authenticate/authentication-methods/phone-authentication/).
 
 
 ### Billing
