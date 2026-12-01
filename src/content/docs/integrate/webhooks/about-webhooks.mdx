@@ -128,17 +128,24 @@ You can use the [Kinde webhook package](https://www.npmjs.com/package/@kinde/web
 
 ## Webhook payload structure
 
-Every decoded webhook payload has the same top-level fields. Only the contents of `data` change from one event type to another.
+Decoded webhook payloads share a similar top-level shape, but the exact fields depend on the event type. Use [GET `/api/v1/event_types`](#get-the-payload-schema-for-an-event-type) as the source of truth for each event.
+
+These fields appear across most event schemas:
 
 | Field | Description |
 | --- | --- |
 | `type` | The event type, for example `user.created` or `customer.agreement_cancelled`. |
 | `event_id` | The ID of the event, prefixed with `event_`. You can use it to retrieve the event via `GET /api/v1/events/{event_id}`. |
-| `event_timestamp` | When the event occurred in Kinde, in ISO 8601 format. |
 | `timestamp` | When Kinde sent the request, in ISO 8601 format. Use it to guard against replay attacks. |
-| `source` | Where the event originated: `admin`, `user`, `api`, or `scim`. |
-| `ip_address` | The client IP address for the request that caused the event, when Kinde has one. This field is present on every webhook payload and may be `null` for events that did not come from a client request (for example many billing events). The JSON Schema for `user.authenticated` and `user.authentication_failed` describes this field in detail. |
 | `data` | The details of the event. The fields in this object depend on the event type. |
+
+Some event schemas also include:
+
+| Field | Description |
+| --- | --- |
+| `event_timestamp` | When the event occurred in Kinde, in ISO 8601 format. Present on some schemas (for example several billing events). |
+| `source` | Where the event originated, for example `admin`, `user`, or `api`. Present on many authentication and user-management schemas; often omitted from billing schemas. |
+| `ip_address` | The client IP address for the request that caused the event. Present only on some schemas, currently including `user.authenticated`, `user.authentication_failed`, and `saml_application.sso_succeeded`. |
 
 ### Get the payload schema for an event type
 
