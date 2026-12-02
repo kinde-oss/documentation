@@ -80,15 +80,17 @@ topic1, topic2
 Page content as Markdown, with headings, lists and code blocks intact
 ```
 
-The page content keeps its Markdown structure and line breaks so code samples stay readable. MDX component `import` lines are removed, and runs of blank lines are collapsed.
+The page content keeps its Markdown structure and line breaks so code samples stay readable. MDX component `import` lines are removed, and runs of blank lines are collapsed outside code blocks. Code blocks are copied as they are.
 
 ## Running the scripts manually
 
 ```bash
 npm install
 npm run build                       # full build, including both post-build scripts
-node scripts/generate-llms-txt.js   # regenerate only the LLM files (needs an existing dist/)
+node scripts/generate-llms-txt.js   # generate only the LLM files into dist/
 ```
+
+Without a prior build, the script still runs: it creates `dist/`, which then holds only the LLM files.
 
 `astro dev` doesn't serve the LLM files, because they only exist in `dist/`. Run a build and use `npm run preview` to check them locally.
 

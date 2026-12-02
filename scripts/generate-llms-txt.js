@@ -64,7 +64,8 @@ function deterministicUuid(name) {
 }
 
 // Keep the Markdown structure (headings, lists, code blocks) so the text stays readable for LLMs.
-// Drops MDX component imports (code blocks are kept verbatim) and collapses runs of blank lines.
+// Outside code blocks: drops MDX component imports, trims trailing spaces and collapses runs of blank lines.
+// Code blocks are kept verbatim.
 function cleanContent(content) {
   const out = [];
   let fence = null;
@@ -89,10 +90,12 @@ function cleanContent(content) {
 
     if (/^import\s.+\sfrom\s+['"][^'"]+['"];?\s*$/.test(line)) continue;
 
-    out.push(line.trimEnd());
+    const trimmed = line.trimEnd();
+    if (trimmed === '' && out[out.length - 1] === '') continue;
+    out.push(trimmed);
   }
 
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return out.join('\n').trim();
 }
 
 function loadDocs() {
@@ -253,6 +256,8 @@ function renderIndex(sections) {
   const links = sections
     .map((s) => `- [${s.label}](${SITE_URL}/_llms-txt/${s.name}.txt): ${s.description}`)
     .join('\n');
+  // Function replacement so a "$" in a section label or description isn't read as a replacement pattern.
+  const body = template.replace(SECTION_LINKS_PLACEHOLDER, () => links);
 
   return renderHeader({
     pageId: '5f6a7b8c-9d0e-1f2a-3b4c-5d6e7f8a9b0c',
@@ -260,7 +265,7 @@ function renderIndex(sections) {
     description: 'Index of LLM training files for Kinde documentation including abridged, complete, and section-specific documentation files',
     topic: 'index',
     extraKeywords: ['index'],
-  }) + template.replace(SECTION_LINKS_PLACEHOLDER, links);
+  }) + body;
 }
 
 function write(relativePath, content) {
