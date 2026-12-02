@@ -10,12 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
 
       - name: Install Unlighthouse dependencies
-        run: npm install -g @unlighthouse/cli puppeteer
+        # Pinned so a new release can't break the weekly run unnoticed.
+        run: npm install -g @unlighthouse/cli@0.20.0 puppeteer@25.19.0
 
       - name: Run Unlighthouse and calculate scores
         id: unlighthouse
@@ -59,23 +60,20 @@ jobs:
 
       - name: Deploy to Cloudflare Pages
         id: wrangler_deploy
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
+          wranglerVersion: "4.170.0"
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy ./.unlighthouse --project-name=kinde-docs-unlighthouse --branch=main
-          
-      - name: print and set deployment-url env
-        env:
-          DEPLOYMENT_URL: ${{ steps.wrangler_deploy.outputs.deployment-url }}
-        run: | 
-          echo $DEPLOYMENT_URL
-          echo "DEPLOYMENT_URL=$DEPLOYMENT_URL" >> $GITHUB_ENV
 
       - name: Send scores to Slack
         id: slack
-        uses: slackapi/slack-github-action@v1.26.0
+        uses: slackapi/slack-github-action@v4.1.0
         with:
+          webhook: ${{ secrets.SLACK_KINDE_DOCS_PR_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          errors: true
           payload: |
             {
               "blocks": [
@@ -100,7 +98,7 @@ jobs:
                   "type": "section",
                   "text": {
                     "type": "mrkdwn",
-                    "text": "View the complete report"  
+                    "text": "View the complete report"
                   },
                   "accessory": {
                     "type": "button",
@@ -109,11 +107,8 @@ jobs:
                       "emoji": true,
                       "text": ":computer:  View now"
                     },
-                    "url": "${{ env.DEPLOYMENT_URL }}"
+                    "url": "${{ steps.wrangler_deploy.outputs.deployment-url }}"
                   }
                 }
               ]
             }
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_KINDE_DOCS_PR_WEBHOOK_URL }}
-          SLACK_WEBHOOK_TYPE: INCOMING_WEBHOOK
