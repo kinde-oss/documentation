@@ -1,7 +1,7 @@
 ---
 page_id: be8efaf1-1fbf-4ea1-9d3c-be7fb216418c
 title: PHP SDK
-description: "Complete guide for PHP SDK including Composer installation, OAuth integration, authentication flow, user permissions, and cookie configuration for PHP applications."
+description: "Complete guide for PHP SDK including Composer installation, OAuth integration, authentication flow, user permissions, cookie configuration, and Laravel and Symfony integrations for PHP applications."
 sidebar:
   order: 14
 tableOfContents:
@@ -25,6 +25,9 @@ languages:
   - bash
   - html
   - json
+  - yaml
+  - blade
+  - twig
 audience: developers
 complexity: intermediate
 keywords:
@@ -35,10 +38,13 @@ keywords:
   - user permissions
   - cookie settings
   - callback URLs
-updated: 2026-04-13
+  - Laravel
+  - Symfony
+  - middleware
+updated: 2026-12-02
 featured: false
 deprecated: false
-ai_summary: Complete guide for PHP SDK including Composer installation, OAuth integration, authentication flow, user permissions, and cookie configuration for PHP applications.
+ai_summary: Complete guide for PHP SDK including Composer installation, OAuth integration, authentication flow, user permissions, and cookie configuration for PHP applications. Also covers the built-in Laravel integration (service provider, auth routes, kinde.auth middleware) and Symfony integration (auth controller, routes, security voter).
 ---
 
 {/* @case-police-ignore Sdk */}
@@ -46,6 +52,12 @@ ai_summary: Complete guide for PHP SDK including Composer installation, OAuth in
 The Kinde PHP SDK allows developers to integrate with Composable Commerce APIs using PHP native interfaces, models and helpers instead of manually using the HTTP and JSON API.
 
 You can also view the [PHP docs](https://github.com/kinde-oss/kinde-php-sdk) and [PHP starter kit](https://github.com/kinde-starter-kits/php-starter-kit) in GitHub.
+
+<Aside>
+
+Using Laravel or Symfony? From version 2.3.0, the SDK includes framework integrations with built-in sign-in, callback and sign-out routes. See [Laravel](#laravel) or [Symfony](#symfony).
+
+</Aside>
 
 ## Register for Kinde
 
@@ -483,6 +495,414 @@ To achieve cross sub-domain use the cookie needs to be set to the root domain ra
 ```php
 $storage = Storage::getInstance();
 $storage->setCookieDomain('yourdomain.com');
+```
+
+## Laravel
+
+From version 2.3.0, the SDK includes a Laravel integration. It gives you:
+
+- A service provider that registers `KindeClientSDK` and `KindeManagementClient` in the service container, so you can inject them into controllers.
+- Built-in routes under `/auth` for sign in, sign up, callback, sign out and the self-serve portal.
+- The `KindeAuthMiddleware` middleware for protecting routes, with an optional permission check.
+
+### Install the SDK
+
+```bash
+composer require kinde-oss/kinde-auth-php
+```
+
+### Register the service provider
+
+This step is required. The package doesn't use Laravel package auto-discovery, so Laravel won't load the integration until you register the service provider.
+
+For Laravel 11 and later, add it to `bootstrap/providers.php`:
+
+```php
+return [
+    App\Providers\AppServiceProvider::class,
+    Kinde\KindeSDK\Frameworks\Laravel\KindeServiceProvider::class,
+];
+```
+
+For Laravel 10 and earlier, add it to the `providers` array in `config/app.php`:
+
+```php
+'providers' => [
+    // ... other providers
+    Kinde\KindeSDK\Frameworks\Laravel\KindeServiceProvider::class,
+],
+```
+
+### Configure Laravel
+
+1. Publish the configuration file. This creates `config/kinde.php`.
+
+   ```bash
+   php artisan vendor:publish --tag=kinde-config
+   ```
+
+2. Add your Kinde details to your `.env` file. You can find the client ID and client secret on your application's **Details** page in Kinde.
+
+   ```bash
+   KINDE_DOMAIN=https://<your_kinde_subdomain>.kinde.com
+   KINDE_CLIENT_ID=<your_client_id>
+   KINDE_CLIENT_SECRET=<your_client_secret>
+   KINDE_REDIRECT_URI=http://localhost:8000/auth/callback
+   KINDE_LOGOUT_REDIRECT_URI=http://localhost:8000
+   # Optional - these are the defaults
+   KINDE_GRANT_TYPE=authorization_code
+   KINDE_SCOPES="openid profile email offline"
+   ```
+
+   `KINDE_DOMAIN` must include the `https://` protocol. If you use a [custom domain](/build/domains/pointing-your-domain/), use that instead.
+
+3. In Kinde, go to **Settings > Applications > [Your app] > View details** and add these URLs:
+   - **Allowed callback URLs**: `http://localhost:8000/auth/callback`
+   - **Allowed logout redirect URLs**: `http://localhost:8000`
+
+To request an audience for your API, add it to `additional_parameters` in `config/kinde.php`:
+
+```php
+'additional_parameters' => [
+    'audience' => env('KINDE_AUDIENCE'),
+],
+```
+
+### Register the middleware
+
+Register `KindeAuthMiddleware` under the `kinde.auth` alias. The built-in `/auth/user-info` and `/auth/portal` routes use this alias, so register it even if you don't protect your own routes.
+
+For Laravel 11 and later, add the alias in `bootstrap/app.php`:
+
+```php
+use Illuminate\Foundation\Configuration\Middleware;
+
+return Application::configure(basePath: dirname(__DIR__))
+    // ...
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'kinde.auth' => \Kinde\KindeSDK\Frameworks\Laravel\Middleware\KindeAuthMiddleware::class,
+        ]);
+    })
+    // ...
+    ->create();
+```
+
+For Laravel 10 and earlier, add it to `$middlewareAliases` in `app/Http/Kernel.php`:
+
+```php
+protected $middlewareAliases = [
+    // ... other middleware
+    'kinde.auth' => \Kinde\KindeSDK\Frameworks\Laravel\Middleware\KindeAuthMiddleware::class,
+];
+```
+
+### Add home and dashboard routes
+
+The built-in auth controller redirects to two named routes that your app needs to define:
+
+- `dashboard` - where users go after they sign in.
+- `home` - where users go if sign-in fails or is cancelled.
+
+```php
+// routes/web.php
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\HomeController;
+
+Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+```
+
+The built-in controller also extends `App\Http\Controllers\Controller`, which new Laravel apps include by default.
+
+### Built-in auth routes
+
+The service provider registers these routes for you:
+
+| Route              | Name               | What it does                                                                                                                                      |
+| ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/auth/login`      | `kinde.login`      | Redirects to Kinde to sign in. Accepts `org_code`, `org_name`, `is_create_org` and `invitation_code` query parameters.                            |
+| `/auth/register`   | `kinde.register`   | Redirects to Kinde to sign up. Accepts the same query parameters as `/auth/login`.                                                                |
+| `/auth/create-org` | `kinde.create-org` | Redirects to Kinde to sign up and create an organization. Accepts an `org_name` query parameter.                                                  |
+| `/auth/callback`   | `kinde.callback`   | Handles the redirect back from Kinde, then redirects to the `dashboard` route (or the URL the user was trying to reach).                          |
+| `/auth/logout`     | `kinde.logout`     | Signs the user out and redirects to Kinde to end the session.                                                                                     |
+| `/auth/portal`     | `kinde.portal`     | Protected. Redirects to the [Kinde self-serve portal](/build/self-service-portal/about-self-service-portal/). Accepts `return_url` and `sub_nav`. |
+| `/auth/user-info`  | `kinde.user_info`  | Protected. Renders a `kinde.user-info` Blade view that you create at `resources/views/kinde/user-info.blade.php`.                                 |
+
+The routes are always under `/auth`. You can't change the prefix.
+
+<Aside type="warning">
+
+In current versions of the SDK, the service provider registers these routes without Laravel's `web` middleware group, so the session doesn't persist after the callback. Users won't stay signed in. To fix this, add this line to the end of `routes/web.php`:
+
+```php
+require base_path('vendor/kinde-oss/kinde-auth-php/routes/auth.php');
+```
+
+</Aside>
+
+{/* TODO: Remove the warning above once the SDK release that loads these routes with the `web` middleware group is out. */}
+
+Link to the routes from your Blade templates:
+
+```blade
+<a href="{{ route('kinde.login') }}">Sign in</a>
+<a href="{{ route('kinde.register') }}">Sign up</a>
+<a href="{{ route('kinde.logout') }}">Sign out</a>
+```
+
+### Protect routes in Laravel
+
+Add the `kinde.auth` middleware to any route or route group. Users who aren't signed in are redirected to the `kinde.login` route.
+
+```php
+Route::middleware('kinde.auth')->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+});
+```
+
+To also require a permission, pass the permission key after the alias. Signed-in users without the permission get a `403` response.
+
+```php
+Route::middleware('kinde.auth:read:users')->group(function () {
+    Route::get('/users', [UserController::class, 'index']);
+});
+```
+
+### Get the user in Laravel
+
+Inject `KindeClientSDK` into your controller and use the [SDK methods](#kindesdk-methods):
+
+```php
+namespace App\Http\Controllers;
+
+use Kinde\KindeSDK\KindeClientSDK;
+
+class DashboardController extends Controller
+{
+    public function __construct(private KindeClientSDK $kindeClient) {}
+
+    public function index()
+    {
+        $user = $this->kindeClient->getUserDetails();
+        $permissions = $this->kindeClient->getPermissions();
+        $organization = $this->kindeClient->getOrganization();
+
+        return view('dashboard', compact('user', 'permissions', 'organization'));
+    }
+}
+```
+
+Use `$this->kindeClient->isAuthenticated` to check whether the user is signed in on routes that don't use the `kinde.auth` middleware.
+
+You can inject `Kinde\KindeSDK\KindeManagementClient` the same way to call the [Kinde Management API](/kinde-apis/management/).
+
+If your app uses [Inertia](https://inertiajs.com/), the service provider also shares a `kinde` prop with every page. It includes `isAuthenticated` and `user`. The prop also has `permissions` and `organization` keys, but they're always empty. To get the user's permissions and organization, call `getPermissions()` and `getOrganization()` on `KindeClientSDK`, as in the example above.
+
+## Symfony
+
+From version 2.3.0, the SDK includes a Symfony integration. It gives you:
+
+- `KindeAuthController`, a controller that handles sign in, sign up, the callback, sign out and the self-serve portal.
+- `KindeSecurityVoter`, a security voter that checks Kinde permissions.
+
+There's no Symfony bundle, so you register the services and routes yourself.
+
+### Install the SDK for Symfony
+
+```bash
+composer require kinde-oss/kinde-auth-php
+```
+
+### Configure Symfony
+
+1. Add your Kinde details to your `.env` file (or `.env.local` for secrets). You can find the client ID and client secret on your application's **Details** page in Kinde. Set all of these, because the service configuration below reads each one.
+
+   ```bash
+   KINDE_DOMAIN=https://<your_kinde_subdomain>.kinde.com
+   KINDE_CLIENT_ID=<your_client_id>
+   KINDE_CLIENT_SECRET=<your_client_secret>
+   KINDE_REDIRECT_URI=http://localhost:8000/auth/callback
+   KINDE_LOGOUT_REDIRECT_URI=http://localhost:8000
+   KINDE_GRANT_TYPE=authorization_code
+   KINDE_SCOPES="openid profile email offline"
+   ```
+
+   `KINDE_DOMAIN` must include the `https://` protocol.
+
+2. In Kinde, go to **Settings > Applications > [Your app] > View details** and add these URLs:
+
+   - **Allowed callback URLs**: `http://localhost:8000/auth/callback`
+   - **Allowed logout redirect URLs**: `http://localhost:8000`
+
+3. Register the Kinde client and the auth controller as services in `config/services.yaml`:
+
+   ```yaml
+   services:
+     # ... your existing services
+
+     Kinde\KindeSDK\KindeClientSDK:
+       arguments:
+         $domain: "%env(KINDE_DOMAIN)%"
+         $clientId: "%env(KINDE_CLIENT_ID)%"
+         $clientSecret: "%env(KINDE_CLIENT_SECRET)%"
+         $redirectUri: "%env(KINDE_REDIRECT_URI)%"
+         $logoutRedirectUri: "%env(KINDE_LOGOUT_REDIRECT_URI)%"
+         $grantType: "%env(KINDE_GRANT_TYPE)%"
+         $scopes: "%env(KINDE_SCOPES)%"
+
+     Kinde\KindeSDK\Frameworks\Symfony\KindeAuthController:
+       autowire: true
+       autoconfigure: true
+   ```
+
+4. Make sure sessions are turned on in `config/packages/framework.yaml`. The controller stores the user's details in the session after sign-in.
+
+   ```yaml
+   framework:
+     session: true
+   ```
+
+### Register the auth routes
+
+Map the auth controller's actions to routes. Keep these route names, because the controller redirects to them by name.
+
+```yaml
+# config/routes/kinde.yaml
+kinde_login:
+  path: /auth/login
+  controller: Kinde\KindeSDK\Frameworks\Symfony\KindeAuthController::login
+
+kinde_register:
+  path: /auth/register
+  controller: Kinde\KindeSDK\Frameworks\Symfony\KindeAuthController::register
+
+kinde_callback:
+  path: /auth/callback
+  controller: Kinde\KindeSDK\Frameworks\Symfony\KindeAuthController::callback
+
+kinde_logout:
+  path: /auth/logout
+  controller: Kinde\KindeSDK\Frameworks\Symfony\KindeAuthController::logout
+
+kinde_portal:
+  path: /auth/portal
+  controller: Kinde\KindeSDK\Frameworks\Symfony\KindeAuthController::portal
+```
+
+`/auth/login` and `/auth/register` accept `org_code`, `org_name`, `is_create_org` and `invitation_code` query parameters. `/auth/portal` accepts `return_url` and `sub_nav`.
+
+The controller also has a `userInfo` action. If you add a `kinde_user_info` route for it, create the `templates/kinde/user-info.html.twig` template it renders. The Symfony controller doesn't include a create organization action. To create an organization, call [`createOrg`](#createorg) from your own controller.
+
+### Add home and dashboard routes in Symfony
+
+The auth controller redirects to two named routes that your app needs to define:
+
+- `dashboard` - where users go after they sign in.
+- `home` - where users go after they sign out, or if sign-in fails.
+
+```php
+// src/Controller/AppController.php
+namespace App\Controller;
+
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+class AppController extends AbstractController
+{
+    #[Route('/', name: 'home')]
+    public function home(): Response
+    {
+        return $this->render('home.html.twig');
+    }
+
+    #[Route('/dashboard', name: 'dashboard')]
+    public function dashboard(): Response
+    {
+        return $this->render('dashboard.html.twig');
+    }
+}
+```
+
+### Protect routes in Symfony
+
+Inject `KindeClientSDK` and check `isAuthenticated` and permissions in your controller:
+
+```php
+use Kinde\KindeSDK\KindeClientSDK;
+
+#[Route('/reports', name: 'reports')]
+public function reports(KindeClientSDK $kindeClient): Response
+{
+    if (!$kindeClient->isAuthenticated) {
+        return $this->redirectToRoute('kinde_login');
+    }
+
+    if (!$kindeClient->getPermission('read:reports')['isGranted']) {
+        throw $this->createAccessDeniedException();
+    }
+
+    return $this->render('reports.html.twig');
+}
+```
+
+You can also use `KindeSecurityVoter` with Symfony's security component (`symfony/security-bundle`). Register it as a service:
+
+```yaml
+# config/services.yaml
+services:
+  Kinde\KindeSDK\Frameworks\Symfony\KindeSecurityVoter:
+    autowire: true
+    autoconfigure: true
+```
+
+Then pass a Kinde permission key to `isGranted`, `denyAccessUnlessGranted` or the `#[IsGranted]` attribute. Access is denied if the user isn't signed in or doesn't have the permission.
+
+```php
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+
+#[Route('/users', name: 'users')]
+#[IsGranted('read:users')]
+public function users(): Response
+{
+    // ...
+}
+```
+
+<Aside type="warning">
+
+`KindeSecurityVoter` votes on every attribute it's asked about, including Symfony roles such as `ROLE_ADMIN`. If you use other voters, check that your [access decision strategy](https://symfony.com/doc/current/security/voters.html#changing-the-access-decision-strategy) gives the results you expect.
+
+</Aside>
+
+### Get the user in Symfony
+
+In a controller, inject `KindeClientSDK` and use the [SDK methods](#kindesdk-methods):
+
+```php
+#[Route('/dashboard', name: 'dashboard')]
+public function dashboard(KindeClientSDK $kindeClient): Response
+{
+    return $this->render('dashboard.html.twig', [
+        'user' => $kindeClient->getUserDetails(),
+        'permissions' => $kindeClient->getPermissions(),
+        'organization' => $kindeClient->getOrganization(),
+    ]);
+}
+```
+
+After sign-in, the callback also stores these values in the session: `kinde_authenticated`, `kinde_user`, `kinde_permissions` and `kinde_organization`. You can read them in Twig templates:
+
+```twig
+{% if app.session.get('kinde_authenticated') %}
+    <p>Welcome, {{ app.session.get('kinde_user').given_name }}</p>
+    <a href="{{ path('kinde_portal') }}">Manage account</a>
+    <a href="{{ path('kinde_logout') }}">Sign out</a>
+{% else %}
+    <a href="{{ path('kinde_login') }}">Sign in</a>
+    <a href="{{ path('kinde_register') }}">Sign up</a>
+{% endif %}
 ```
 
 ## SDK API reference
