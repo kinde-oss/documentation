@@ -17,7 +17,14 @@ deprecated: false
 ai_summary: >-
   How to offer free trials on paid plans with Kinde Billing, what customers see
   in the auth and pricing flow, and how trials convert to paid subscriptions via
-  Stripe.
+  Stripe. A trial runs for the plan's trial length from when it starts; adding
+  payment details early does not shorten it, and the first charge and later
+  renewals fall on the original trial end date. If a trial ends without payment
+  details, Stripe tries to bill the first paid period and the business's Stripe
+  failed-payment settings decide what happens next. In self-serve flows an
+  organization (and, for B2C, a person by email, phone, and username) gets at
+  most one trial; plans assigned from the Kinde dashboard or Management API
+  give the trial again unless skip_trial is sent.
 topics:
   - billing
 sdk: []
@@ -34,7 +41,10 @@ keywords:
   - Stripe trial
   - pricing table
   - subscription conversion
-updated: 2026-04-07
+  - trial end date
+  - one trial per organization
+  - skip_trial
+updated: 2026-12-02
 ---
 
 You can offer a free trial to your customers with Kinde Billing.
@@ -60,9 +70,35 @@ When someone subscribes to a plan that has a trial enabled:
 - They receive **full access** to the plan’s features for the **trial length** you configure (in days).
 - **No charge** is made while the trial is active.
 - Near the end of the trial, they are **prompted for payment details** (if your plan is set up to collect a card before conversion). The timing of that prompt is configurable.
-- When the trial ends, Stripe **converts the subscription to paid** according to your plan’s pricing, provided payment details are in place.
+- When the trial ends, Stripe **converts the subscription to paid** according to your plan’s pricing, provided payment details are in place. See [When does a trial end?](#when-does-a-trial-end)
 
 To see how this maps to billing screens (plan selection, payment details, and trial messaging), see [Customize the plan sign-up experience](/billing/billing-user-experience/customize-billing-pages/).
+
+## When does a trial end?
+
+A trial runs for the plan’s **Trial length in days**, counted from when the trial starts. Kinde asks the customer for payment details a set number of days before the trial ends, based on the plan’s **Days before trial end to prompt for credit card** setting (default 3).
+
+If the customer adds payment details earlier, the trial is **not** shortened or ended. It still ends on its original date. The first charge is taken on that date, and later renewals fall on that date.
+
+### What happens if a trial ends without payment details?
+
+If the trial ends and the customer hasn’t added payment details, Stripe tries to bill the first paid period, which starts on the trial end date. What happens next follows the failed-payment settings in your own Stripe account, such as how many times Stripe retries and whether it then cancels the subscription or leaves it past due. Check those settings in Stripe so you know how an expired trial is handled for your customers.
+
+- If the subscription is still open when the customer adds a card, the unpaid first period, from the trial end date, is collected.
+- If Stripe has already cancelled the subscription, the customer starts a new paid subscription on the day they pay. They don’t get a new trial.
+
+## Can a customer get more than one free trial?
+
+Not through self-serve flows. In sign-up, plan changes in the self-serve portal, and resubscribing through the portal, an organization gets **at most one trial**. If the organization has ever had a trial on any plan, any later plan starts as paid immediately, even if that plan has a trial.
+
+- Each new organization gets its own trial.
+- For user (B2C) billing, the check also covers the person’s email, phone, and username. It still applies if they delete their account and sign up again.
+
+This is built in. There is no setting to change it.
+
+### Plans you assign from Kinde or the API
+
+Plans you assign from the Kinde dashboard or through the Management API don’t apply this check, and give the plan’s trial again. To start an agreement as paid when you [create a billing agreement](/kinde-apis/management/#tag/billing-agreements/post/api/v1/billing/agreements/) with the Management API, send `skip_trial: true`.
 
 ## What do I need before offering a trial?
 
