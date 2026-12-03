@@ -29,15 +29,23 @@ keywords:
   - refund policies
   - cancellation policies
   - one-time purchases
-updated: 2026-11-03
-ai_summary: "Guide to configuring billing policies for plan upgrades, downgrades, and cancellations in Settings > Environment > Billing. Explains the policy options for charging or forgiving unpaid metered usage and refunding or retaining unused paid subscription days (by default, unpaid usage is forgiven and unused subscription days are not refunded or credited). Notes that active one-time purchases belong to the current billing agreement and are forfeited without a refund when a customer changes plan or cancels, with scheduled cancellations keeping purchases until the agreement ends unless they expire with the billing cycle first. Covers how immediate vs scheduled cancellation applies these policies. Intended for developers, business owners, and admins."
+  - proration
+  - proration credit
+  - renewal date
+updated: 2026-12-02
+ai_summary: "Guide to configuring billing policies for plan upgrades, downgrades, and cancellations in Settings > Environment > Billing. Explains the policy options for charging or forgiving unpaid metered usage and refunding or retaining unused paid subscription days (by default, unpaid usage is forgiven and unused subscription days are not refunded or credited). Names the two settings, Prorate fixed charges on plan change or cancellation and Charge for usage on plan change or cancellation, which apply to every plan change and cancellation in the environment and cannot be set per change. Explains that a plan change starts a new subscription on the day of the change, the new plan is charged in full and not prorated, and, when proration is on, Stripe credits the unused part of the old plan's fixed charge by the exact time remaining (for example about 16/30 for a change at the start of 15 November on a 1 November to 1 December period) to the customer's Stripe balance, normally applied to the next invoice rather than refunded or netted off the new charge. When the usage setting is on, unbilled metered usage on the old plan is invoiced immediately. Notes that active one-time purchases belong to the current billing agreement and are forfeited without a refund when a customer changes plan or cancels, with scheduled cancellations keeping purchases until the agreement ends unless they expire with the billing cycle first. Covers how immediate vs scheduled cancellation applies these policies. Intended for developers, business owners, and admins."
 ---
 
 If you offer different levels of paid plans, then you will need to facilitate plan upgrades or downgrades. Before you make plan changes, make sure you have set the policies.
 
 ## Set billing policies for cancellation and plan changes
 
-You can also set policies to control what happens when a customer cancels or changes their plan. The policies are for deciding if you charge or forgive unpaid usage of metered features, and if you refund or retain unused, paid subscription days. 
+You can also set policies to control what happens when a customer cancels or changes their plan. There are two settings:
+
+- **Prorate fixed charges on plan change or cancellation** - whether the customer gets a credit for the unused part of their current plan's fixed charges.
+- **Charge for usage on plan change or cancellation** - whether unbilled metered usage on the current plan is invoiced straight away.
+
+These settings apply to every plan change and cancellation in the environment. You can't set them for an individual change.
 
 By default, unpaid usage is forgiven and you don't refund or credit for unused subscription days.
 
@@ -51,6 +59,27 @@ By default, unpaid usage is forgiven and you don't refund or credit for unused s
 These policies apply to recurring subscription charges and metered features. Active [one-time purchases](/billing/manage-subscribers/one-time-purchases/#plan-changes-and-cancellations) belong to the current billing agreement. Changing plan forfeits them without a refund, regardless of these policy settings. An immediate cancellation forfeits them without a refund. A scheduled cancellation forfeits remaining purchases when the agreement ends. Purchases set to **Expires with the billing cycle** can still expire at the end of a billing cycle before that date - scheduling or reversing a cancel does not extend their expiry.
 
 </Aside>
+
+### How plan changes are charged
+
+A plan change ends the customer's current subscription and starts a new one for the new plan on the day of the change. The renewal date moves to the date of the change. See [Billing cycle and charges after a plan change](/billing/manage-subscribers/upgrade-downgrade-methods/#billing-cycle-and-charges-after-a-plan-change).
+
+The new plan is charged in full for a new billing period that starts on the day of the change. It is not prorated.
+
+What happens to the old plan depends on the policy settings:
+
+- **Prorate fixed charges on plan change or cancellation**
+  - When on, the unused part of the old plan's fixed charge is credited to the customer.
+  - When off, no credit is given.
+- **Charge for usage on plan change or cancellation** - when on, any unbilled metered usage on the old plan is invoiced immediately.
+
+#### How the proration credit is calculated
+
+Stripe calculates the credit from the exact time left in the billing period. It does not use a fixed 30-day month or count whole days.
+
+For example, a monthly plan is billed for 1 November to 1 December. The customer changes plan at the start of 15 November, so 16 of the period's 30 days are unused. The credit is about 16/30 of the old plan's price.
+
+The credit goes to the customer's balance in Stripe and is normally applied to their next invoice. It is not refunded to their card, and it is not taken off the charge for the new plan.
 
 ### Immediate and scheduled cancellations
 
