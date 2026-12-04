@@ -86,6 +86,11 @@ const sidebarData = [
         collapsed: false
       },
       {
+        label: "Native sign-in",
+        autogenerate: {directory: "developer-tools/native-sign-in"},
+        collapsed: false
+      },
+      {
         label: "Kinde Management API",
         autogenerate: {directory: "developer-tools/kinde-api"},
         collapsed: false
