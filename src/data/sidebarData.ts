@@ -132,12 +132,22 @@ const sidebarData = [
     ]
   },
   {
-    label: "MCP Servers",
-    description: "Expose your APIs to AI agents, or manage Kinde with the Model Context Protocol",
+    label: "AI apps & MCP servers",
+    description:
+      "Run an AI agents and MCP app, expose your APIs to AI agents, or manage Kinde with the Model Context Protocol",
     icon: "mcp",
     collapsed: true,
     cardLink: "/mcp-servers/",
-    autogenerate: {directory: "mcp-servers"}
+    items: [
+      {label: "Overview", link: "/mcp-servers/"},
+      {label: "AI agents and MCP apps", link: "/mcp-servers/ai-agents-and-mcp-apps/"},
+      {label: "MCP connections", link: "/mcp-servers/add-mcp-connection/"},
+      {
+        label: "Management MCP server",
+        autogenerate: {directory: "mcp-servers/management-mcp-server"},
+        collapsed: false
+      }
+    ]
   },
   {
     label: "Auth and access",
