@@ -35,7 +35,7 @@ keywords:
   - passkey rollout
   - security key
 ai_summary: "Guide to enabling and managing passkey authentication in Kinde using the Web Authentication (WebAuthn) standard. Explains how passkeys complement existing email, passwordless OTP, social, and enterprise auth methods rather than replace them. Covers dashboard setup under Settings > Policies with off, optional, and mandatory environment policies, plus organization-level overrides. Describes the user experience for post-login passkey enrollment, Sign in with passkey on the login page, and passkey management in the account portal and admin Users section. Includes recommended rollout steps from optional to mandatory deployment. Covers technical requirements for domain, HTTPS, RP ID, and browser or device WebAuthn support. Also answers common FAQ on passwords, multiple passkeys, signup behavior, per-application limits, and paid plan requirements. Intended for developers, product managers, and security engineers implementing passwordless passkey sign-in."
-updated: 2026-06-25
+updated: 2026-12-01
 ---
 
 <Aside type="upgrade">
@@ -120,7 +120,7 @@ The setup screen explains that the user can use device biometrics or a security 
 | `optional` | **Continue** registers a passkey; **Not now** skips and records the decline |
 | `mandatory` | **Continue** only — setup is required to proceed |
 
-Passkey setup is not triggered after social or enterprise SSO sign-in.
+After social or enterprise SSO sign-in, passkey setup is offered only when the connection has **Allow passkeys for users of this connection** turned on. It's off by default. See [Passkeys for SSO and social connections](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/).
 
 ### Sign in with passkey
 
@@ -164,7 +164,7 @@ Admins can also view a user's passkeys from the **Users** section in the Kinde a
 Use **`mandatory`** when you want every user who signs in with credentials to register a passkey after first sign-in. Consider:
 
 - Users on devices without WebAuthn support will be blocked at setup
-- Social/SSO-only users are unaffected (they do not currently see the setup prompt)
+- Social/SSO-only users are unaffected unless their connection allows passkeys (see [Passkeys for SSO and social connections](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/))
 - Organization overrides let you pilot mandatory policy on a subset of orgs first
 
 ### Disable passkeys
@@ -189,6 +189,12 @@ Users need a browser and device that support WebAuthn. This includes:
 - Platform authenticators (Touch ID, Face ID, Windows Hello)
 - FIDO2 hardware security keys
 
+In your own iOS and Android apps, passkeys work through the platform passkey APIs. See [Passkeys in native apps](#passkeys-in-native-apps).
+
+### Passkeys in native apps
+
+Your iOS and Android apps can sign users in with a passkey without opening a browser, using the device's own passkey prompt. Native sign-in only uses passkeys users already have. Users create one in the browser, or [from inside your app](/developer-tools/native-sign-in/in-app-passkey-registration/) once they're signed in. You turn this on per application, on the application's **Native apps** tab. There you can also accept only device-bound passkeys, skip MFA for native passkey sign-ins, and require app attestation. See [Sign in with passkeys in native apps](/authenticate/authentication-methods/native-passkey-sign-in/).
+
 ## FAQ
 
 ### Do passkeys replace passwords?
@@ -210,6 +216,12 @@ No. The **Sign in with passkey** button is sign-in only. New users register with
 ### Can I configure passkeys per application?
 
 Policy is set at the environment or organization level, not per application. All apps in an environment share the same passkey policy (subject to org overrides).
+
+For sign-in from your own iOS and Android apps, you can choose per application whether to accept any passkey or only device-bound ones. See [Sign in with passkeys in native apps](/authenticate/authentication-methods/native-passkey-sign-in/#choose-which-passkeys-are-accepted).
+
+### Can users sign in with a passkey in my mobile app without a browser?
+
+Yes. Turn on native sign-in for the application and register your iOS or Android app on its **Native apps** tab. The app then shows the device's passkey prompt directly. See [Sign in with passkeys in native apps](/authenticate/authentication-methods/native-passkey-sign-in/).
 
 ### What Kinde plan do I need to use passkeys?
 

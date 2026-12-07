@@ -1,0 +1,204 @@
+---
+page_id: 6d6f3f56-5e6d-4255-a0a6-92dcaad5d0c5
+title: Sign in with passkeys in native apps
+sidebar:
+  order: 10
+  label: Passkeys in native apps
+relatedArticles:
+  - df85ffe2-19aa-4f3a-b94e-ddd86452ef79
+tableOfContents:
+  maxHeadingLevel: 3
+description: "Let your iOS and Android apps sign users in with passkeys without a browser, choose accepted passkeys, skip MFA, and require app attestation"
+featured: false
+deprecated: false
+topics:
+  - authenticate
+  - authentication-methods
+  - passkeys
+  - native-apps
+sdk: []
+languages: []
+audience:
+  - developer
+  - product-manager
+  - security-engineer
+complexity: intermediate
+keywords:
+  - passkeys
+  - native sign-in
+  - iOS
+  - Android
+  - app attestation
+  - App Attest
+  - Key Attestation
+  - assetlinks.json
+  - apple-app-site-association
+  - device-bound passkeys
+ai_summary: "Admin guide to the Native apps tab of a Kinde front-end or mobile application, which lets iOS and Android apps sign users in with passkeys without opening a browser. Covers turning native sign-in on and off, choosing any or device-bound passkeys, skipping MFA for native passkey sign-ins and when MFA still runs, registering Android apps (package name and SHA-256 fingerprints) and iOS apps (Team ID and Bundle ID), how Kinde publishes them in assetlinks.json and apple-app-site-association on every domain, the 10-app limit, requiring app attestation (Android Key Attestation, iOS App Attest) for the whole application, rolling it out, testing with emulators and iOS development builds, removing apps, and when the app still falls back to the browser."
+updated: 2026-12-01
+---
+
+<Aside type="upgrade">
+Passkeys require a [Kinde paid plan](https://kinde.com/pricing/).
+</Aside>
+
+Your iOS and Android apps can sign users in with a passkey without sending them to a browser. The app shows the device's own passkey prompt, the user confirms with Face ID, a fingerprint or their device PIN, and Kinde issues the same tokens as a browser sign-in.
+
+You set this up per application, on the application's **Native apps** tab. Your developers then build the sign-in into the app. See [Native passkey sign-in](/developer-tools/native-sign-in/native-passkey-sign-in/).
+
+## Before you start
+
+- **A front-end or mobile application.** The **Native apps** tab is shown only for these applications.
+- **Passkeys enabled for the environment.** See [Enable Passkeys to sign in users](/authenticate/authentication-methods/passkeys/). If an organization overrides the passkey policy, its setting applies to its users.
+- **An iOS or Android app** that uses the platform passkey APIs: `ASAuthorizationPlatformPublicKeyCredentialProvider` on iOS 16 or later, Credential Manager on Android 9 or later with Google Play services.
+- **Users who already have a passkey.** Native sign-in only uses existing passkeys. New users, and users without a passkey yet, sign in once in the browser, where Kinde can offer to create one. To offer passkeys to users of your SSO and social connections too, see [Passkeys for SSO and social connections](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/).
+
+## Turn on native sign-in
+
+1. In Kinde, go to **Settings > Environment > Applications** and select the **Customer identity** tab.
+2. Select **View details** on your application.
+3. Select **Native apps** in the menu.
+4. Turn on **Enable native sign-in**.
+5. Select **Save**.
+
+Native sign-in only works for apps you register on this tab. See [Register your Android app](#register-your-android-app) and [Register your iOS app](#register-your-ios-app).
+
+Anyone who can view applications can see this tab. Changing it needs the `update:applications` permission.
+
+### Turn off native sign-in
+
+If you turn off **Enable native sign-in**:
+
+- New native sign-ins and in-app passkey registrations for the application are refused. The app has to sign users in through the browser.
+- The application's apps are no longer listed in your domain's `assetlinks.json` and `apple-app-site-association` files. They stay registered on the tab, so turning native sign-in back on lists them again.
+- Users who are already signed in natively stay signed in until their session ends.
+
+## Choose which passkeys are accepted
+
+Under **Accepted passkeys**, choose:
+
+- **Any passkey** (default): includes passkeys synced by Google Password Manager or iCloud Keychain.
+- **Device-bound only**: only passkeys that never leave the device, in practice security keys like YubiKey. Kinde reads this from the passkey itself: a passkey that can be backed up or synced is refused, both at sign-in and when the user adds a passkey in the app. That includes passkeys in iCloud Keychain, Google Password Manager or another passkey manager, even ones that haven't synced yet.
+
+This setting applies to native sign-in only. Sign-in through the browser is unaffected.
+
+## Skip MFA for native passkey sign-ins
+
+If you turn on **Skip MFA for native passkey sign-ins**, a native sign-in completes without MFA when the user unlocked the passkey with biometrics or a PIN. This includes MFA that an organization requires. Sign-in through the browser keeps your MFA policy.
+
+MFA still runs when:
+
+- The passkey only confirmed that the user was present, not who they are (no biometrics or PIN). That counts as one factor.
+- A [pre-MFA workflow](/workflows/example-workflows/pre-mfa-workflow/) requires it.
+
+When this setting is off and the user needs MFA, the app can't show the MFA step, so it falls back to the browser sign-in.
+
+<Aside>
+
+Because this setting switches off environment and organization MFA for these sign-ins, changing it needs the `update:mfa` and `update:organization_mfa` permissions, as well as `update:applications`.
+
+</Aside>
+
+## Register your Android app
+
+1. On the **Native apps** tab, in the **Android apps** section, select **Add Android app**.
+2. Enter the **Package name**, the Android application ID (for example `com.example.app`).
+3. Enter the **SHA-256 certificate fingerprints** of the keys that sign your app, one per line (for example `14:6D:E9:...:44:E5`, with or without the colons). Usually this is both your upload key and your Play App Signing key (Play Console > **Setup** > **App signing**). Debug builds need the debug keystore's fingerprint too. `./gradlew signingReport` prints your local keys' fingerprints. You can add up to 10.
+4. Select **Save**.
+
+While native sign-in is on for the application, Kinde lists the app in `https://<your-domain>/.well-known/assetlinks.json`, which lets it use passkeys for your domain. If the app also declares Android App Links for the domain in its manifest, it can open the domain's links too.
+
+Kinde matches Android apps by signing certificate, not by package name. Android checks the package name against `assetlinks.json` on the device, but only register certificates that sign apps you control.
+
+You can register the same app only once per application. To change its fingerprints, remove the app and add it again. Users signed in on its attested installs are signed out when you remove it (see [Remove a native app](#remove-a-native-app)).
+
+## Register your iOS app
+
+1. On the **Native apps** tab, in the **iOS apps** section, select **Add iOS app**.
+2. Enter your 10-character Apple **Team ID** (for example `ABCDE12345`).
+3. Enter the app's **Bundle ID** (for example `com.example.app`).
+4. Select **Save**.
+5. In Xcode, add your domain to the app's **Associated Domains** as `webcredentials:<your-domain>`.
+
+While native sign-in is on for the application, Kinde lists the app in `https://<your-domain>/.well-known/apple-app-site-association`, which lets it use passkeys for your domain. Kinde lists it under `webcredentials` only, so your Kinde URLs don't open in the app as Universal Links.
+
+<Aside type="warning">
+
+Apple's file lists apps for the whole domain, not per application, and iOS doesn't tell Kinde which app is asking. Every iOS app listed for the environment can therefore sign in natively to any application that has at least one iOS app, and receive its tokens, unless that application [requires app attestation](#require-app-attestation). Your application's client ID isn't a secret, and checking a token's `azp` claim doesn't stop this. Only register iOS apps you control, or use separate Kinde environments.
+
+</Aside>
+
+## Domains and limits
+
+- After saving, open `https://<your-domain>/.well-known/assetlinks.json` and `https://<your-domain>/.well-known/apple-app-site-association` in a browser to check your app is listed. Apple and Google cache these files, so a change can take a while to reach devices. A removed iOS app can keep signing in until Apple refreshes its copy.
+- Kinde serves both files on your Kinde domain and on each of your [custom domains](/build/domains/pointing-your-domain/). A passkey belongs to the domain it was created on, so your app must use passkeys for the same domain it signs in on, and on iOS that domain must be in its Associated Domains.
+- Each application can have up to 10 native apps, iOS and Android together. At the limit, the **Add Android app** and **Add iOS app** buttons are hidden until you remove one.
+- You can also manage native sign-in and native apps with the [Kinde Management API](/kinde-apis/management/#tag/applications), for example to script app registration.
+
+## Require app attestation
+
+App attestation lets Kinde check that a native request comes from a genuine build of your registered app, running on a real device. Without it, anyone who knows your application's client ID could script native sign-in, or use a modified copy of your app.
+
+- **Android** uses [Key Attestation](https://developer.android.com/privacy-and-security/security-key-attestation).
+- **iOS** uses [App Attest](https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity).
+
+Attestation covers native sign-in and in-app passkey registration. It doesn't affect sign-in through the browser. Your app has to be built to attest: see [App attestation for native apps](/developer-tools/native-sign-in/app-attestation/).
+
+App attestation is off by default. Each app's setting shows in the **App attestation** column of its table.
+
+To change it:
+
+1. On the **Native apps** tab, select the three dots menu next to the app, then select **Edit attestation**.
+2. Turn on **Require app attestation**.
+3. For an iOS app you are testing, you can also turn on **Accept development builds** (see [Test app attestation](#test-app-attestation)).
+4. Select **Save**.
+
+<Aside type="warning">
+
+The requirement applies to the **whole application**. A request that doesn't attest can't prove which app sent it. So while any native app on the application requires attestation, every native sign-in and passkey registration on that application must attest, including requests from apps where attestation shows as **Off**. When the settings are mixed, the **Native apps** tab shows a warning listing the apps that require it.
+
+</Aside>
+
+### Roll out attestation safely
+
+1. Release a version of every native app on the application that attests before it signs in. Attestation is checked whenever an app sends it, even while it isn't required, so the new version works with attestation off.
+2. Wait until your users have updated.
+3. Turn on **Require app attestation**.
+
+Once attestation is required, users on an older app version that doesn't attest can't sign in natively. Users who are already signed in stay signed in until their session ends.
+
+### Test app attestation
+
+- **Emulators and simulators can't attest.** Android Key Attestation needs a real device with a locked bootloader, and App Attest isn't available in the iOS Simulator. Test native sign-in on them with attestation off.
+- **iOS development builds** attest in Apple's development environment, and are refused unless **Accept development builds** is on for the app. Turn it on while you test on your own devices, and turn it off for App Store and TestFlight builds. The table shows **Development builds accepted** while it's on.
+
+<Aside type="warning">
+
+Turning off **Accept development builds** signs out users whose development build attested, at their next token refresh. This happens whether or not attestation is required.
+
+</Aside>
+
+## Remove a native app
+
+1. On the **Native apps** tab, select the three dots menu next to the app, then select **Remove**.
+2. Select **Delete native app** to confirm.
+
+The app is taken out of your domain's well-known files and can no longer sign users in with passkeys for your domain. Its attestation settings are deleted with it. Users signed in on its attested installs are signed out at their next token refresh.
+
+Deleting the application removes all of its native apps in the same way.
+
+<Aside type="warning">
+
+On iOS, removing an app from one application doesn't always end its access to that application. If the same app is registered on another application with native sign-in on, it stays in your domain's `apple-app-site-association`. While this application still has another iOS app and doesn't require attestation, the removed app can still sign in to it (see [Register your iOS app](#register-your-ios-app)). To shut it out, [require app attestation](#require-app-attestation) on this application.
+
+</Aside>
+
+## When the browser is still used
+
+Native sign-in handles the passkey step only. The app falls back to the browser sign-in when the user needs something it can't show, such as:
+
+- MFA, unless you [skip it for native passkey sign-ins](#skip-mfa-for-native-passkey-sign-ins).
+- Choosing an organization.
+- Signing in through SSO, when the user's email domain is a home realm domain of an enterprise connection, unless the passkey can be used instead of the identity provider. See [Passkeys for SSO and social connections](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/#when-a-passkey-is-used-instead-of-the-identity-provider).
+- Signing in to an organization that uses its own connections, unless the passkey stands in for one of its SSO connections ([details](/authenticate/authentication-methods/passkeys-for-sso-and-social-connections/#organizations-that-use-their-own-connections)).
+- Signing up. New accounts are always created through the browser. After that, the user can [add a passkey from inside the app](/developer-tools/native-sign-in/in-app-passkey-registration/).

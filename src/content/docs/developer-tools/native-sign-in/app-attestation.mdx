@@ -1,0 +1,274 @@
+---
+page_id: b3eca0ef-d67a-45c4-8763-3767e1fce560
+title: App attestation for native apps
+description: "Prove native requests come from a genuine build of your app on a real device, with Android Key Attestation and iOS App Attest"
+sidebar:
+  order: 4
+tableOfContents:
+  maxHeadingLevel: 3
+topics:
+  - developer-tools
+  - passkeys
+  - native-apps
+sdk: []
+languages: []
+audience: developers
+complexity: advanced
+updated: 2026-12-01
+featured: false
+deprecated: false
+keywords:
+  - app attestation
+  - App Attest
+  - Key Attestation
+  - OAuth-Client-Attestation
+  - client attestation
+  - DPoP
+  - iOS
+  - Android
+ai_summary: "Developer guide to Kinde app attestation for native sign-in. Covers turning attestation on per app, testing on emulators, simulators and iOS development builds, the /oauth2/app_attestation challenge, keys, token and jwks endpoints, attesting a key with Android Key Attestation or iOS App Attest, sending the OAuth-Client-Attestation header with a DPoP proof, attested sign-in and passkey registration, refreshing the client attestation, key lifetime, and the attestation error codes and kinde_reason values."
+---
+
+App attestation lets Kinde check that native requests come from a genuine build of your registered app, running on a real device:
+
+- **Android:** [Key Attestation](https://developer.android.com/privacy-and-security/security-key-attestation). The app's DPoP key is generated in the device's secure hardware, and Google's certificate chain proves it.
+- **iOS:** [App Attest](https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity). The app attests an App Attest key that is bound to its DPoP key, and signs assertions with it.
+
+An install attests **once per key**. Kinde then gives it a **client attestation**: a signed JWT for that install and its DPoP key, valid for about an hour. The app sends it in the `OAuth-Client-Attestation` header on its native requests, and gets a fresh one from Kinde before it expires. This follows the IETF draft *OAuth 2.0 Attestation-Based Client Authentication* (draft-ietf-oauth-attestation-based-client-auth-12), in its DPoP combined mode: the `DPoP` proof is the only proof of possession, and the `OAuth-Client-Attestation-PoP` header isn't supported.
+
+## Turning it on
+
+In Kinde, open the application's **Native apps** tab (see [Sign in with passkeys in native apps](/authenticate/authentication-methods/native-passkey-sign-in/#require-app-attestation)). Each app has an **App attestation** column; use **Edit attestation** to set it:
+
+- **Require app attestation:** native sign-in and in-app passkey registration need a client attestation from an attested install. The requirement applies to the **whole application**: while any of its native apps requires attestation, every unattested native request on the application is refused, whichever app it claims to come from.
+- **Accept development builds** (iOS only): accepts App Attest keys from development-signed builds, for testing on your own devices. Turn it off for App Store and TestFlight builds. Turning it off signs out users whose development build attested, at their next token refresh, whether or not attestation is required.
+
+You can also change these settings with the [Kinde Management API](/kinde-apis/management/#tag/applications).
+
+**Even when attestation is off,** a client attestation that the app sends is checked, and refused if it doesn't hold. So you can roll the app out with attestation first, then require it once your users have the new version.
+
+Users who are already signed in stay signed in when you turn the requirement on. Browser sign-in (`/oauth2/auth`) isn't covered by the requirement.
+
+## Testing on emulators and simulators
+
+**Emulators and simulators can't attest.** Android Key Attestation needs a real device with a locked bootloader and verified boot, and App Attest isn't available in the iOS Simulator. Requests from them are refused by attestation.
+
+- While an application requires attestation, native sign-in from an emulator or simulator is refused. Test with attestation **off**, and have the app skip attestation there: on iOS, when `DCAppAttestService.shared.isSupported` is false; on Android, in debug builds or on emulators, since an emulator still generates a key, with an attestation Kinde refuses (`evidence_rejected`).
+- To test attestation itself, use a real device. On iOS, a build signed for development attests in Apple's development environment: turn on **Accept development builds** for the app while you test.
+
+## The attestation endpoints
+
+All four are on your Kinde domain. The `POST` endpoints take `application/x-www-form-urlencoded`, and answer JSON with `Cache-Control: no-store`.
+
+| Endpoint | What it does |
+| --- | --- |
+| `POST /oauth2/app_attestation/challenge` | Gives the app a `key_challenge` to attest a new key with |
+| `POST /oauth2/app_attestation/keys` | Checks the platform's attestation and registers the install's key. Returns the first client attestation |
+| `POST /oauth2/app_attestation/token` | Returns a fresh client attestation for a registered key |
+| `GET /oauth2/app_attestation/jwks` | The public keys that sign client attestations. Your app doesn't need it |
+
+## 1. Get a key challenge
+
+```http
+POST /oauth2/app_attestation/challenge
+Content-Type: application/x-www-form-urlencoded
+
+client_id=<client_id>
+```
+
+```json
+{ "key_challenge": "<key_challenge>", "expires_in": 300 }
+```
+
+The challenge is good for 5 minutes, for this application only.
+
+## 2. Create and attest the key
+
+**Android:** generate the DPoP key in Android Keystore, EC P-256, with the purpose `PURPOSE_SIGN`, the digest `DIGEST_SHA256`, and `setAttestationChallenge(key_challenge.toByteArray(Charsets.UTF_8))`. Use StrongBox where the device has it. The key's certificate chain (`KeyStore.getCertificateChain`) is the attestation. This key is also the DPoP key: Kinde checks that they are the same.
+
+**iOS:** App Attest keys can't sign DPoP proofs, so the app has two keys:
+
+1. A DPoP key, in the Secure Enclave, EC P-256, with a `…ThisDeviceOnly` keychain accessibility.
+2. An App Attest key: `DCAppAttestService.shared.generateKey()`, which returns its `keyId`.
+
+Attest the App Attest key over the key challenge and the DPoP key's thumbprint:
+
+```swift
+let jkt = <the DPoP key's RFC 7638 thumbprint, base64url>
+let clientDataHash = Data(SHA256.hash(data: Data("\(keyChallenge).\(jkt)".utf8)))
+let attestationObject = try await DCAppAttestService.shared.attestKey(keyId, clientDataHash: clientDataHash)
+```
+
+## 3. Register the key
+
+Send a `DPoP` proof from the DPoP key, with the key's nonce. A new key has no nonce yet, so the first call is refused with `use_dpop_nonce` and a `DPoP-Nonce` header; send it again with that nonce (see [Nonces](/developer-tools/native-sign-in/dpop/#nonces)).
+
+Android, with `certificate_chain` repeated once per certificate, leaf first, each base64 DER:
+
+```http
+POST /oauth2/app_attestation/keys
+Content-Type: application/x-www-form-urlencoded
+DPoP: <proof from the DPoP key, with nonce>
+
+client_id=<client_id>&platform=android&key_challenge=<key_challenge>
+&certificate_chain=<leaf, base64>&certificate_chain=<intermediate, base64>&certificate_chain=...
+```
+
+iOS, with `key_id` and `attestation_object` base64:
+
+```http
+POST /oauth2/app_attestation/keys
+Content-Type: application/x-www-form-urlencoded
+DPoP: <proof from the DPoP key, with nonce>
+
+client_id=<client_id>&platform=ios&key_challenge=<key_challenge>
+&key_id=<keyId, base64>&attestation_object=<attestation object, base64>
+```
+
+On success the response is **HTTP 201**:
+
+```json
+{
+  "client_attestation": "<JWT>",
+  "expires_in": 3600,
+  "key_handle": "<key_handle>",
+  "assertion_challenge": "<assertion_challenge>"
+}
+```
+
+- `client_attestation`: send it in the `OAuth-Client-Attestation` header (see below). `expires_in` is its lifetime in seconds.
+- `key_handle`: store it with the key. You send it to get a fresh client attestation.
+- `assertion_challenge` (iOS only): store it. You sign it to get your next client attestation.
+- Send the same `client_id` on every attestation and sign-in request. Kinde binds the key to the `client_id` it was registered with.
+
+## 4. Send the client attestation
+
+Send the header on every native request:
+
+```http
+OAuth-Client-Attestation: <client_attestation>
+DPoP: <proof from the DPoP key>
+```
+
+That means both sign-in requests to `/oauth2/authorize_challenge`, the code exchange and every refresh on `/oauth2/token`, and both passkey registration calls. Other requests ignore it.
+
+- **A client attestation needs a DPoP proof from its key** on the same request: the proof is how the app shows it holds the key.
+- **The first user to sign in with a key owns it**, or, while the application requires attestation, the first user to register a passkey with it. A key also becomes a user's when it attests that user's unattested native session, at the code exchange or a refresh. If another user signs in on the same device, make a new key for them and attest it.
+- **Tokens from an attested sign-in stay tied to the install.** Every refresh needs a valid client attestation for the same key. If the install's attestation stops holding (the key expires, Google revokes the device, or the app is changed or removed in Kinde), the refresh is refused with `invalid_grant` and a `kinde_reason`; make a new key and sign in again.
+- **An unattested native sign-in** whose app later sends a valid client attestation, at the code exchange or a refresh, becomes tied to that key in the same way.
+
+## Sign-in with an attested app
+
+Sign-in is the same as [above](/developer-tools/native-sign-in/native-passkey-sign-in/), with the `OAuth-Client-Attestation` header and a `DPoP` proof on each request.
+
+On iOS, step 3 (finish) also carries an App Attest assertion over the sign-in's nonce:
+
+```swift
+let clientData = try JSONSerialization.data(withJSONObject: [
+  "challenge": <the DPoP-Nonce from step 1's response>,
+  "client_id": <client_id>,
+  "jkt": <the DPoP key's thumbprint>,
+])
+let assertion = try await DCAppAttestService.shared.generateAssertion(keyId, clientDataHash: Data(SHA256.hash(data: clientData)))
+```
+
+Add to the form: `app_attest_assertion=<assertion, base64>&app_attest_client_data=<clientData, base64url>`. Send the exact bytes you hashed.
+
+## Registering a passkey from an attested app
+
+Send the `OAuth-Client-Attestation` header on both registration calls. On iOS, the verify body also carries an assertion, as at sign-in, with `challenge` set to `public_key.challenge` from the options call:
+
+```json
+{
+  "registration_session": "<registration_session>",
+  "credential": { "...": "..." },
+  "app_attest_assertion": "<assertion, base64>",
+  "app_attest_client_data": "<clientData, base64url>"
+}
+```
+
+When the application requires attestation, in-app passkey registration needs the install's client attestation on both calls, however the user signed in. This includes a new user who signed up through the browser: if the app attested **before** opening the browser and sent a DPoP proof from the same key at the code exchange, the token is bound to the attested key, and the app can register the user's passkey straight away.
+
+- **Attest first.** On Android the DPoP key is the attested key, so attesting after the browser sign-in makes a new key, and that sign-in's tokens can't be used with it. Attest at the app's first launch, before any sign-in.
+- **The proof needs the key's nonce** for the Account API, as for a native sign-in's token: the first call is refused with `USE_DPOP_NONCE` and a `DPoP-Nonce` header; retry with it.
+- **The passkey must come from the attested app,** and on iOS the verify body carries the App Attest assertion, as above.
+- **The key becomes the user's** when the passkey is saved, if no user owned it yet.
+
+## Getting a fresh client attestation
+
+Get one shortly before the current one expires (for example 5 minutes before `expires_in` runs out), one request at a time per key. If a request is refused with `use_fresh_attestation`, get one and retry once. Before a refresh, if the client attestation has expired, get a fresh one first. If Kinde says the key can't be used any more (`key_unusable`, `app_changed`, `key_bound_to_other_user`, or `key_handle_invalid` when `/keys` gives no handle back), forget the client attestation and send the request once more without it. A session signed in without attestation keeps working. One signed in with it is refused with `attestation_required`: make a new key, attest it and sign in again.
+
+Android:
+
+```http
+POST /oauth2/app_attestation/token
+Content-Type: application/x-www-form-urlencoded
+DPoP: <proof from the DPoP key, with nonce>
+
+client_id=<client_id>&key_handle=<key_handle>
+```
+
+iOS adds an App Attest assertion over the stored `assertion_challenge`:
+
+```http
+POST /oauth2/app_attestation/token
+Content-Type: application/x-www-form-urlencoded
+DPoP: <proof from the DPoP key, with nonce>
+
+client_id=<client_id>&key_handle=<key_handle>
+&app_attest_assertion=<assertion, base64>&app_attest_client_data=<clientData, base64url>
+```
+
+Here `clientData` is `{"challenge": "<assertion_challenge>", "client_id": "<client_id>", "jkt": "<the DPoP key's thumbprint>"}`.
+
+On success the response is **HTTP 200**, with a new `client_attestation`, `expires_in`, the `key_handle`, and on iOS the next `assertion_challenge`. Replace what you stored with them.
+
+- **Each `assertion_challenge` can be used once.** On iOS, if you lost the last one, or it expired (it lasts as long as the client attestation it came with, plus a minute), send the request without an assertion: it's refused with `invalid_attestation_challenge` and `kinde_reason` `assertion_required`, with a new `assertion_challenge` in the body.
+- **Generate one App Attest assertion at a time,** and never resend one.
+- **Limit:** these requests count towards the environment's app attestation rate limit. Over it, the answer is **HTTP 429** with `Retry-After`; back off and retry. Never sign the user out over a 429.
+
+## Key lifetime
+
+- A key that attests but is never used to sign in expires after 24 hours.
+- A key unused for 90 days expires.
+- A key can't be attested twice, so an expired key means a new key: make one, attest it and sign in again.
+- On iOS, a reinstall loses the App Attest key: discard the DPoP key too, and start over.
+
+## App attestation errors
+
+Errors are JSON with `error`, `error_description` and, where the app has a decision to make, `kinde_reason`. At passkey registration, a 401's `kinde_reason` is in the `WWW-Authenticate` header (see [Registration errors](/developer-tools/native-sign-in/in-app-passkey-registration/#registration-errors)). Branch on `error`, then on `kinde_reason`, never on `error_description`.
+
+**At `/oauth2/app_attestation/challenge`, `/keys` and `/token`:**
+
+| `error` | `kinde_reason` | Meaning | What the app should do |
+| --- | --- | --- | --- |
+| `use_dpop_nonce` | | The proof doesn't carry the key's nonce | Retry once with the `DPoP-Nonce` from this response |
+| `invalid_dpop_proof` | | The proof is missing or invalid (at `/token`, also a key that isn't ES256 P-256) | Fix the proof |
+| `invalid_attestation_challenge` | `key_challenge_invalid` | The `key_challenge` is missing, expired, or for another application. The body has a fresh `key_challenge` | Make a new key with the new challenge and attest it. A challenge is part of the key's attestation, so it can't be swapped on the same key |
+| `invalid_attestation_challenge` | `assertion_required` | (iOS) No assertion, or its `assertion_challenge` is expired or already used. The body has a new `assertion_challenge` | Assert over the new challenge and retry |
+| `invalid_attestation_evidence` | `evidence_rejected` | The attestation didn't verify: not your registered app, an emulator, an unlocked device, a revoked device, a DPoP key that isn't ES256 P-256, or (iOS) a development build while they aren't accepted | Show an error. Don't retry with the same evidence |
+| `invalid_attestation_evidence` | `key_already_registered` | This key is already registered. If it's registered for this application, the body has its `key_handle` | With a `key_handle`, get a fresh client attestation with it. Without one, make a new key |
+| `invalid_attestation_evidence` | `key_handle_invalid` | The `key_handle` isn't this key's, or isn't valid any more | Keep the key. Send `/keys` again with `client_id`, `platform` (and `key_id` on iOS) and a DPoP proof from the same key. If it's refused with `key_already_registered` and a `key_handle`, store that handle and retry once. If no `key_handle` comes back, make a new key |
+| `invalid_attestation_evidence` | `key_unusable` | The key has expired, been revoked, or is no longer registered | Make a new key, attest it and sign in again |
+| `invalid_attestation_evidence` | `app_changed` | The app's registration in Kinde changed since the key attested | Make a new key, attest it and sign in again |
+| `invalid_attestation_evidence` | `assertion_rejected` | (iOS) The App Attest assertion didn't verify | Make a new assertion and retry once |
+| `unauthorized_client` | | (`/challenge` and `/keys`) Native sign-in is off for the application, or it has no registered apps. (`/token`) The application no longer exists; `/token` keeps serving registered keys even when native sign-in is turned off | Fix the application setup |
+| `unsupported_endpoint` (404) | | (`/challenge` and `/keys`) Native sign-in isn't available in this environment | Use the browser sign-in |
+| (429) | | Over the environment's limit for these endpoints | Back off; retry after `Retry-After` |
+| `temporarily_unavailable` (503) | | (`/keys`) Kinde is in planned maintenance and can't register keys | Retry after `Retry-After` with the same key and `key_challenge`. If the challenge has expired by then, the answer is `key_challenge_invalid`: make a new key with the new challenge |
+| `server_error` (500) | | Server fault | Retry later with the same key. Don't make a new key over it |
+
+**At sign-in, on `/oauth2/token`, and at passkey registration:**
+
+| `error` (or registration `code`) | `kinde_reason` | Meaning | What the app should do |
+| --- | --- | --- | --- |
+| `use_fresh_attestation` (`ATTESTATION_INVALID`, with `error="use_fresh_attestation"` in `WWW-Authenticate`) | | The client attestation has expired | Get a fresh one and retry once |
+| `invalid_client_attestation` (`ATTESTATION_REQUIRED`) | `attestation_required` | The application requires attestation and none was sent | Attest a key and send its client attestation |
+| `invalid_client_attestation` (`ATTESTATION_INVALID`) | `jwt_rejected` | The client attestation didn't verify, or is for another application or key | Get a fresh one for the same key and retry. If that is refused too, keep retrying with backoff for a few minutes before making a new key |
+| `invalid_client_attestation` (`ATTESTATION_INVALID`) | `request_malformed` | The header is malformed or sent twice, was sent without a `DPoP` proof or with a bearer token, or `OAuth-Client-Attestation-PoP` was sent. On `/oauth2/token`, a request without a `DPoP` proof for tokens already bound to a key (a refresh of a DPoP sign-in) is refused as `invalid_dpop_proof` instead, before the client attestation is looked at | Fix the request |
+| `invalid_client_attestation` (`ATTESTATION_INVALID`) | `key_unusable`, `app_changed` | The key it names can't be used any more | Make a new key, attest it and sign in again |
+| `invalid_client_attestation` (`ATTESTATION_INVALID`) | `key_bound_to_other_user` | The key belongs to another user of this device | Make a new key for this user, attest it and sign in again |
+| `invalid_client_attestation` (`ATTESTATION_INVALID`) | `passkey_origin_mismatch` | The passkey came from another app than the one that attested | Check the app registration. Don't make a new key over it |
+| `invalid_client_attestation` (`ATTESTATION_INVALID`) | `assertion_rejected` | (iOS) The App Attest assertion is missing or didn't verify | Retry with a new assertion. At registration, start again from the options call |
+| `invalid_grant` | `key_unusable`, `app_changed` | (Refresh) The session's install no longer holds | Make a new key, attest it and sign in again |
+| `invalid_grant` | | (Code exchange) The application started requiring attestation after this unattested sign-in | Sign in again |
