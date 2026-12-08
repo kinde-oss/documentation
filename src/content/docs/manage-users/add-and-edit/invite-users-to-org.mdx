@@ -92,7 +92,7 @@ The organization you're inviting people into also needs to accept sign-ups.
 
 1. Go to your Kinde dashboard > **Organizations**
 2. Select the organization you're inviting people into
-3. Go to **Policies** and, under **Memberships**, enable **Allow org members to be auto-added**.
+3. Go to **Policies** and, under **Membership**, enable **Allow org members to be auto-added**.
 
     ![allow org members to be auto-added switch](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/89d257af-511a-412a-b146-f33ac506b300/socialsharingimage)
 
@@ -102,15 +102,11 @@ Organizations don't accept sign-ups by default, so check this on any organizatio
 
 <Aside type="warning" title="Caution">
 
-With this on, anyone can register into the organization by passing its `org_code`, while **Allow users to sign up** is on for the environment. That code can be changed in the request. For invitation-only registration, switch off **Allow users to sign up** under **Settings > Environment > Policies** before you enable this. See [Manage user sign up to organizations](/build/organizations/allow-user-signup-org/).
+With this on, anyone can register into the organization by passing its `org_code`, while **Allow self-sign up** is on for the environment. That code can be changed in the request. For invitation-only registration, switch off **Allow self-sign up** under **Settings > Environment > Policies** before you enable this. See [Manage user sign up to organizations](/build/organizations/allow-user-signup-org/).
 
 </Aside>
 
-<Aside>
-
-If member invitations aren't available on your plan, the **Invitations** section doesn't appear on the **Policies** page and the invitation endpoints can't be used.
-
-</Aside>
+If the organization has a list of **Verified domains** in its **Policies**, the invitee's email address must also be on one of those domains. Otherwise they're blocked when they accept the invitation.
 
 ## API code snippets
 
@@ -137,14 +133,6 @@ Replace `<org_code>` with the organization code.
 
 - At least one role is required.
 - In the request body, `roles` must be a JSON array of role **keys**, not role names — a bare string is rejected (`ROLES_INVALID_FORMAT`).
-- If a role requires an assignment permission, the caller — or the user the token represents — must hold that permission. 
-
-    <Aside type="upgrade">
-
-    Assigning roles other than `owner` and `admin` requires a [Kinde paid plan](https://kinde.com/pricing).
-
-    </Aside>
-
 - `email` is limited to 254 characters.
 - `first_name` and `last_name` are limited to 64 characters each.
 
@@ -189,9 +177,11 @@ The invitation details are returned under an `invite` key. In the response, `rol
 
 <Aside type="warning">
 
-A `201` doesn't guarantee an email went out. Check `is_sent` on the response when you pass `send_email: true`. `is_sent: true` means the email was queued for delivery, not that it was delivered.
+`is_sent: true` means the invitation email was queued for delivery, not that it was delivered. A `201` doesn't confirm that the email reached the invitee.
 
 There are no invitation webhook events. To confirm that this invitation was accepted, check that `accepted_on` is set on a later GET. If you use webhooks, `user.created` fires when a new account is created. `user.updated` fires when an existing user is added to the organization, but it also fires when a user's roles or permissions change, so only treat it as a join when the payload shows a new membership in this organization. See [Prepare to receive the webhook](/manage-users/add-and-edit/send-invitations-webhook/#prepare-to-receive-the-webhook) for how to filter `user.updated`.
+
+When an existing user accepts, `user.updated` can be sent before the invited roles are added, so don't rely on its `roles` to see what the invitation granted. If the person was already a member of the organization, accepting the invitation sends no webhook at all.
 
 </Aside>
 
@@ -267,7 +257,7 @@ Both limits return HTTP `400` with the error code in the response body. Acceptin
 
 If you set `send_email` to `true`, Kinde chooses the sender in this order:
 
-1. The organization's sender name and email, if you've set them for that organization. An organization-specific sender address also needs a [custom SMTP email provider](/get-started/connect/customize-email-sender/) with provider details configured for that address. See [Customize email sender for an organization](/build/organizations/email-sender-organization/).
+1. The organization's sender name and email, if you've set them for that organization. An organization-specific sender address also needs a [custom SMTP email provider](/get-started/connect/customize-email-sender/) with provider details configured for that address. Without one, the email comes from Kinde's default address, but the organization's sender name is still used. See [Customize email sender for an organization](/build/organizations/email-sender-organization/).
 2. Your environment's configured email provider. See [Customize email sender](/get-started/connect/customize-email-sender/).
 3. Kinde's default sender.
 
@@ -283,7 +273,7 @@ For the full experience, including the messages shown when an invitation can't b
 
 ## Errors
 
-If a create request fails, the response includes a `code` you can switch on.
+If a create request fails, the response has an `errors` array. Each entry has a `code` you can switch on and a `message`. One request can return more than one error, for example a missing email and a missing role.
 
 | Code                              | Means                                                            |
 | --------------------------------- | ---------------------------------------------------------------- |
