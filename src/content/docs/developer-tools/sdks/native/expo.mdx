@@ -37,7 +37,7 @@ keywords:
   - permissions
   - expo web
   - redirect URI
-updated: 2026-12-02
+updated: 2026-12-08
 featured: false
 deprecated: false
 ai_summary: Complete guide for Expo SDK including authentication setup, token utilities, user profile management, and mobile app integration for React Native applications. Also covers Expo web support from @kinde/expo 0.7.0, including web redirect URLs, how the callback is completed, and how tokens are stored in the browser.
@@ -49,7 +49,7 @@ The Kinde React Native SDK allows developers to quickly and securely integrate a
 
 - A [Kinde](https://app.kinde.com/register) account (Sign up for free)
 - Node.js version 20 or later
-- Expo SDK version 56 or later (`@kinde/expo` 0.7.0 and later). Earlier versions of the package support Expo SDK 53 or later.
+- Expo SDK version 56 or 57 (`@kinde/expo` 0.7.0 and later). Earlier versions of the package support Expo SDK 53 or later.
 - React Native CLI
 - JDK
 - [Android Studio](https://developer.android.com/studio) (for Android)
@@ -170,13 +170,15 @@ To send users to a different callback URL, pass `redirectURL` to `login` or `reg
 await kinde.login({redirectURL: "https://app.yourdomain.com/callback"});
 ```
 
+Add that callback URL to **Allowed callback URLs** before you use it. The SDK sends the override as given, and Kinde requires an exact match. Sign-out still uses the URL from `makeRedirectUri`, so leave that URL in **Allowed logout redirect URLs**.
+
 ### How authentication works on web
 
 - **Sign in and sign up** open the Kinde sign-in page in a browser popup. Call `login` and `register` from a user action, such as a button press, so the browser doesn't block the popup.
 - **The callback** is handled for you. When Kinde redirects back to your app, the provider completes the sign-in as soon as it loads, so you don't need to call `WebBrowser.maybeCompleteAuthSession()`. Make sure the page at your redirect URL loads your app with `KindeAuthProvider`.
 - **Tokens** are stored differently from native apps. On iOS and Android, tokens are kept in Expo Secure Store. On web, access and ID tokens are kept in memory, and the refresh token is kept in the browser's `localStorage`. When the page reloads, the provider uses the refresh token to restore the session.
-- **If `localStorage` is unavailable**, for example because the browser blocks storage, the provider keeps all tokens in memory. Users stay signed in until they reload or close the page.
-- **Sign out** opens Kinde to end the session, then returns to your redirect URL. `logout({ revokeToken: true })` also works on web.
+- **If `localStorage` is unavailable**, for example because the browser blocks storage, the provider keeps tokens in memory for that page load. Sign-in can still fail. On web, loading the provider calls `maybeCompleteAuthSession()`, which needs browser storage, and the in-memory store does not cover that step.
+- **Sign out** opens Kinde's logout endpoint to end the session, returns to your redirect URL, and clears the tokens stored in the browser. On web, `logout` ignores `revokeToken`, so `logout({ revokeToken: true })` does the same as `logout()`. To revoke a token yourself, see [Revoke a token to end a user session](/build/tokens/configure-tokens/#revoke-a-token-to-end-a-user-session).
 
 ## Token Utilities
 
