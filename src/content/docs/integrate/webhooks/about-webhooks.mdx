@@ -30,7 +30,7 @@ keywords:
   - security
   - retry policy
   - endpoints
-updated: 2026-04-03
+updated: 2026-11-13
 featured: false
 deprecated: false
 ai_summary: Comprehensive guide to Kinde webhooks including event monitoring, security best practices, JWT handling, and retry policies for real-time notifications.
@@ -38,7 +38,7 @@ ai_summary: Comprehensive guide to Kinde webhooks including event monitoring, se
 
 <Aside type="warning">
 
-If you are experiencing issues with webhooks, it could be because the webhook request content-type header has changed from `application/json` to `application/jwt`. Read the full details [here](https://kinde.notion.site/Important-notice-for-webhooks-users-7fcf184faece41368603e513267dffc6). We apologize for any inconvenience.
+If you are experiencing issues with webhooks related to content-type, Kinde sends webhook requests with the `application/jwt` content-type and may send a fallback request with `application/json` after a failed first attempt. See [Fallback request with `application/json`](/integrate/webhooks/about-webhooks#fallback-request-with-applicationjson).
 
 </Aside>
 
@@ -68,7 +68,7 @@ You’ll come across these terms when you start using webhooks.
 
 **Request** - the request object sent to your endpoint that contains a JSON Web Token (JWT) with the event data and details about the event.
 
-**Attempt** - an instance of an HTTP request attempt. Multiple request attempts may be made if Kinde does not receive a 200 response.
+**Attempt** - an instance of an HTTP request attempt. Multiple request attempts may be made if Kinde does not receive a `2xx` response.
 
 
 ## Webhooks flow
@@ -76,8 +76,8 @@ You’ll come across these terms when you start using webhooks.
 1. Webhook endpoints are registered in Kinde.
 2. An event occurs in your account, e.g. `user.created`.
 3. Your endpoint will be called with a JWT containing the data object about that event, and details about the webhook.
-   1. If a `200` response is received, the workflow is complete. Once you respond with HTTP 200, Kinde considers delivery successful and will not resend.
-   2. If Kinde fails to receive a response, it will retry using a back-off policy (see **Webhooks responses and retry policy** below).
+   1. If a `2xx` response is received, the workflow is complete. Kinde considers delivery successful and will not resend.
+   2. If Kinde does not receive a `2xx` response, it will retry using a back-off policy (see **Webhooks responses and retry policy** below).
 4. In your application you should verify the authenticity of the webhook request, and decode the JWT (see **Webhooks security** below).
 5. Logic is triggered in your application using the event data.
 
@@ -90,6 +90,38 @@ The body of the request is a JWT token that is signed by Kinde.
 ```text
 eyJhbGciOiJSUzI1NiIsImtpZCI6IjJhOmUwOjRmO...
 ```
+
+### Fallback request with `application/json`
+
+Webhook requests were originally sent with the `application/json` content-type. To keep older endpoints working, Kinde makes one fallback request when the first attempt returns a non-`2xx` response:
+
+- If your endpoint returns a non-`2xx` response to the first attempt, Kinde immediately sends the same request again with `Content-Type: application/json`.
+- The body is the same signed JWT. It is not a JSON document.
+- The `webhook-id` header is the same as on the first request.
+- A `2xx` response to the fallback request counts as a successful delivery.
+- The fallback is sent once for each webhook request, straight after the first attempt. It is not sent if your endpoint could not be reached, and later retries are sent as `application/jwt` only.
+
+If you see a request with `Content-Type: application/json`, your endpoint returned an error to the `application/jwt` request that came just before it. Make sure your endpoint accepts `application/jwt` and returns a `2xx` response, and the fallback request will not be sent.
+
+<Aside>
+
+Some frameworks choose a body parser from the content-type header. A JSON parser will reject the fallback request because the body is a JWT, not JSON. Read the request body as plain text on your webhook route for both content types. For example, in Express:
+
+```javascript
+app.post(
+  "/kinde-webhook",
+  express.text({ type: ["application/jwt", "application/json"] }),
+  (req, res) => {
+    const token = req.body; // the signed JWT as a string
+    // verify and handle the token, then:
+    res.sendStatus(200);
+  }
+);
+```
+
+Register this route before any global `express.json()` middleware.
+
+</Aside>
 
 ### Example decoded payload
 
@@ -125,6 +157,128 @@ You can use the [Kinde webhook package](https://www.npmjs.com/package/@kinde/web
   "type": "user.created"
 }
 ```
+
+## Webhook payload structure
+
+Decoded webhook payloads share a similar top-level shape, but the exact fields depend on the event type. Use [GET `/api/v1/event_types`](#get-the-payload-schema-for-an-event-type) as the source of truth for each event.
+
+These fields appear across most event schemas:
+
+| Field | Description |
+| --- | --- |
+| `type` | The event type, for example `user.created` or `customer.agreement_cancelled`. |
+| `event_id` | The ID of the event, prefixed with `event_`. You can use it to retrieve the event via `GET /api/v1/events/{event_id}`. |
+| `timestamp` | When Kinde sent the request, in ISO 8601 format. Use it to guard against replay attacks. |
+| `data` | The details of the event. The fields in this object depend on the event type. |
+
+Some event schemas also include:
+
+| Field | Description |
+| --- | --- |
+| `event_timestamp` | When the event occurred in Kinde, in ISO 8601 format. Present on some schemas (for example several billing events). |
+| `source` | Where the event originated, for example `admin`, `user`, or `api`. Present on many authentication and user-management schemas; often omitted from billing schemas. |
+| `ip_address` | The client IP address for the request that caused the event. Present only on some schemas, currently including `user.authenticated`, `user.authentication_failed`, and `saml_application.sso_succeeded`. |
+
+### Get the payload schema for an event type
+
+Kinde publishes a [JSON Schema](https://json-schema.org/) for every event type, describing the fields in the payload and their types. You can retrieve the schemas from the Kinde Management API using the `GET /api/v1/event_types` endpoint.
+
+To call the endpoint, you need a machine-to-machine (M2M) application that is authorized for the Kinde Management API with the `read:event_types` scope. See [Connect to the Kinde Management API](/developer-tools/kinde-api/connect-to-kinde-api/) for how to set one up and get an access token.
+
+1. Call the endpoint with your M2M access token:
+
+    ```bash
+    curl --request GET \
+      --url 'https://<your_business>.kinde.com/api/v1/event_types' \
+      --header 'Accept: application/json' \
+      --header 'Authorization: Bearer <your_m2m_access_token>'
+    ```
+
+2. In the response, find the event type you are interested in by its `code`. The `schema` field contains the JSON Schema for that event's payload.
+
+    Here is the entry for `customer.agreement_cancelled`:
+
+    ```json
+    {
+      "code": "OK",
+      "message": "Success",
+      "event_types": [
+        {
+          "id": "et_0195ac80a14e8d71f42b98e75d3c61ad",
+          "code": "customer.agreement_cancelled",
+          "name": "Customer agreement cancelled",
+          "origin": "kinde",
+          "version": 1,
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://kinde.com/customer_agreement_cancelled.schema.json",
+            "title": "Customer Agreement Cancelled Webhook Event",
+            "description": "Webhook for customer agreement cancelled event",
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "description": "Webhook event data",
+                "properties": {
+                  "agreement_id": {
+                    "type": "string",
+                    "pattern": "^agreement_[0-9a-f]{32}$",
+                    "description": "ID of the agreement"
+                  },
+                  "customer_id": {
+                    "type": "string",
+                    "pattern": "^customer_[0-9a-f]{32}$",
+                    "description": "ID of the customer"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "description": "Provider name (e.g., stripe)"
+                  },
+                  "provider_customer_id": {
+                    "type": "string",
+                    "description": "Customer ID within the provider system"
+                  }
+                }
+              },
+              "event_id": {
+                "type": "string",
+                "pattern": "^event_[0-9a-f]{32}$",
+                "description": "ID of the event"
+              },
+              "event_timestamp": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Datetimestamp of the event itself"
+              },
+              "timestamp": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Datetimestamp of the action"
+              },
+              "type": {
+                "const": "customer.agreement_cancelled"
+              }
+            }
+          }
+        }
+      ]
+    }
+    ```
+
+If you use [jq](https://jqlang.github.io/jq/), you can filter the response down to a single event type:
+
+```bash
+curl --silent --request GET \
+  --url 'https://<your_business>.kinde.com/api/v1/event_types' \
+  --header 'Authorization: Bearer <your_m2m_access_token>' \
+  | jq '.event_types[] | select(.code=="customer.agreement_cancelled")'
+```
+
+<Aside>
+
+Use the schema as the reference for field names and types. Kinde may add new fields to a payload over time, so write your handler to ignore fields it does not recognize.
+
+</Aside>
 
 ## Webhooks identifiers
 
@@ -183,20 +337,28 @@ Ensure webhooks are secure and optimized.
 - Verify the JWT to ensure that the request came from Kinde using your public JWKS file
 - Only subscribe to the events that your implementation requires; listening for all events creates unnecessary load on your server
 - Endpoints must use HTTPS
-- Return a 200 from your endpoint to indicate it has received the request
+- Return a `2xx` response from your endpoint to indicate it has received the request
 
 ## Webhooks responses and retry policy
 
-If Kinde fails to receive a 200 response from your endpoint, Kinde operates a back-off retry policy, which roughly equates to the following attempts:
+Kinde treats any `2xx` response from your endpoint as a successful delivery and does not send the request again.
 
-- Immediately
-- After 5 seconds
-- After 30 seconds
-- After 2 minutes
-- After 10 minutes
-- After 1 hour
-- After 4 hours
-- Every 12 hours until 36 hours
+An attempt fails if your endpoint returns any other status, cannot be reached, or does not respond within 2 minutes. When an attempt fails, Kinde retries using a back-off policy. Kinde makes up to 6 attempts for each webhook request:
+
+| Attempt | Wait after the previous attempt fails | Approximate time since the first attempt |
+| ------- | ------------------------------------- | ---------------------------------------- |
+| 1       | None                                  | Immediately                              |
+| 2       | 5 seconds                             | 5 seconds                                |
+| 3       | 50 seconds                            | 1 minute                                 |
+| 4       | 8 minutes                             | 9 minutes                                |
+| 5       | 1 hour 23 minutes                     | 1.5 hours                                |
+| 6       | 12 hours                              | 13.5 hours                               |
+
+The approximate times are the sum of the wait intervals only. They do not include how long each attempt itself took. For example, if attempt 1 times out after 2 minutes, attempt 2 starts about 2 minutes and 5 seconds after the first attempt.
+
+If the sixth attempt fails, Kinde stops trying to deliver that request.
+
+Every retry is sent with the `application/jwt` content-type and the same `webhook-id` header as the first attempt. After a first attempt that returns a non-`2xx` response, Kinde also makes one extra request with the `application/json` content-type. See [Fallback request with `application/json`](#fallback-request-with-applicationjson).
 
 ## Webhooks auto-disable policy
 
