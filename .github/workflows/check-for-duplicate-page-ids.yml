@@ -14,12 +14,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: "20.10.0"
+          # Node 20 is end of life; 22 matches the Cloudflare Pages preview builds.
+          node-version: "22"
 
       - name: Install dependencies
         run: npm install
@@ -31,14 +32,14 @@ jobs:
           node ./scripts/check-for-duplicate-page-ids.js 2>&1 | tee check-duplicates.log
 
       - name: Annotate PR on error
-        if: failure()
-        uses: actions/github-script@v7
+        if: failure() && steps.check_duplicates.outcome == 'failure'
+        uses: actions/github-script@v8
         with:
           script: |
             const fs = require('fs');
             const log = fs.readFileSync('check-duplicates.log', 'utf8');
 
-            github.rest.issues.createComment({
+            await github.rest.issues.createComment({
               ...context.repo,
               issue_number: context.issue.number,
               body: `## ❌ Duplicate page_id(s) found:\n\`\`\`\n${log}\n\`\`\``,
