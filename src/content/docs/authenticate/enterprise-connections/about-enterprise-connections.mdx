@@ -13,7 +13,7 @@ app_context:
   - m: settings
     s: authentication
 description: "Give customers SSO through their own IdP. Manage SAML, Entra ID, Okta, and Google Workspace in one place."
-ai_summary: "Overview of enterprise connections in Kinde, where Kinde is the service provider and a customer brings their own identity provider. Lists supported connection types: Microsoft Entra ID with OAuth 2.0 and WS-Fed, Microsoft Entra ID SAML, Cloudflare, Google Workspace, LastPass, Okta, and custom SAML. Explains plan limits for service-provider-initiated connections, provisioning options including just-in-time, pre-provisioning, and SCIM directory sync, and the rule that an enterprise identity cannot be combined with other identity types. Covers organization-level B2B setup and sign-out behavior including single logout on Entra ID SAML. Recommends Verify, then trust for environment-level Email address trust and explains that organization-level connections show Auto-add users instead. Also covers home realm discovery for email-domain routing, showing or hiding the SSO button, and the difference between service-provider-initiated and identity-provider-initiated SSO. Includes steps to disable or delete a connection at organization or environment level, and a warning that deleting a connection used by SCIM directory sync stops provisioning until another connection is selected. Intended for developers, enterprise admins, and security engineers."
+ai_summary: "Overview of enterprise connections in Kinde, where Kinde is the service provider and a customer brings their own identity provider. Lists supported connection types: Microsoft Entra ID with OAuth 2.0 and WS-Fed, Microsoft Entra ID SAML, Cloudflare, Google Workspace, LastPass, Okta, custom SAML, and OpenID Connect. Explains plan limits for service-provider-initiated connections, provisioning options including just-in-time, pre-provisioning, and SCIM directory sync, and the rule that an enterprise identity cannot be combined with other identity types. Covers organization-level B2B setup and sign-out behavior including single logout on Entra ID SAML. Recommends Verify, then trust for environment-level Email address trust and explains that organization-level connections show Auto-add users instead. Also covers home realm discovery for email-domain routing, showing or hiding the SSO button, and the difference between service-provider-initiated and identity-provider-initiated SSO. Includes steps to disable or delete a connection at organization or environment level, and a warning that deleting a connection used by SCIM directory sync stops provisioning until another connection is selected. Intended for developers, enterprise admins, and security engineers."
 featured: false
 deprecated: false
 topics:
@@ -37,7 +37,8 @@ keywords:
   - IdP-initiated SSO
   - JIT provisioning
   - SCIM
-updated: 2026-11-14
+  - OpenID Connect
+updated: 2026-11-30
 ---
 
 Enterprise authentication is a common method for managing user access to systems in large organizations.
@@ -53,6 +54,7 @@ Kinde supports a number of enterprise connection types, including:
 - [LastPass](/authenticate/enterprise-connections/lastpass-sso/) (via SAML)
 - [Okta](/authenticate/enterprise-connections/okta-saml-connection/) (via SAML)
 - [Custom SAML](/authenticate/enterprise-connections/custom-saml/)
+- [OpenID Connect](/authenticate/enterprise-connections/openid-connect/) - for identity providers that meet the [requirements](/authenticate/enterprise-connections/openid-connect/#before-you-begin)
 
 ## How many enterprise connections can I have?
 
@@ -94,7 +96,7 @@ Unless you are using a Microsoft Entra ID SAML connection with single logout swi
 
 For an environment-level enterprise connection, under **Provisioning**, set **Email address trust** to **Verify, then trust**.
 
-Organization-level connections, such as self-serve SSO, do not show this option. They show **Auto-add users** in its place.
+Organization-level connections, such as self-serve SSO, do not show this option. They show **Auto-add users** in its place. At sign-in, Kinde treats **Trust** as **Verify, then trust** on these connections, however they were set up.
 
 For details about the options, see [Trusting emails from providers](/authenticate/about-auth/identity-and-verification/#trusting-emails-from-providers).
 
@@ -112,23 +114,47 @@ Learn more about [home realm discovery](/authenticate/enterprise-connections/hom
 
 ## Show or hide the SSO sign-in button on the auth page
 
-When you set up enterprise auth in Kinde, an SSO button appears on the authentication page which is linked to the IdP by default. Users can select this as a sign up method, similar to how they might select a Google or Facebook sign-in option. For a more seamless experience, you can hide the SSO button by entering a home realm domain for the connection (more info above). Users will be routed silently via their IdP when they enter their credentials.
+When you set up enterprise auth in Kinde, an SSO button appears on the authentication page, linked to the IdP. Users can select this as a sign-in method, similar to how they might select a Google or Facebook sign-in option.
 
-If you have multiple enterprise auth methods (E.g. SAML and Entra ID), you may not want to show multiple SSO buttons. Here's the options for showing and hiding, depending how many enterprise auth methods you add:
+Each enterprise connection has a **Sign-in button** option that controls when its button appears. You'll find it on the connection configuration page, below the **Home realm domains** field.
+
+| Option | When the SSO button appears |
+| --- | --- |
+| **Auto** (default) | Only when the connection has no home realm domains. If you add home realm domains, the button is hidden and users are routed silently based on their email domain. |
+| **Show** | Always, even when home realm domains are set. |
+| **Hide** | Never. |
+
+<Aside>
+
+**Hide** only hides the button — it does not switch off the connection. Users whose email domain matches a home realm domain on the connection are still routed to the IdP and signed in, and IdP-initiated sign-in still works. If you want to stop users signing in via a connection entirely, [disable the connection](#disable-an-enterprise-connection) instead.
+
+</Aside>
+
+If you have multiple enterprise auth methods (e.g. SAML and Entra ID), you may not want to show multiple SSO buttons. Here are the options for showing and hiding, depending on how many enterprise auth methods you add.
 
 ### (Option 1) Hide all SSO buttons
 
-If you configure home realm discovery in each enterprise auth method, all SSO buttons will be hidden by default. The user enters their credentials and they are silently authenticated against the relevant IdP based on email domain.
+If you configure home realm discovery on each enterprise auth method and leave **Sign-in button** set to **Auto**, all SSO buttons are hidden. The user enters their credentials and they are silently authenticated against the relevant IdP based on email domain.
+
+To hide a connection's button when the connection has no home realm domains — or to hide it even though home realm domains are set — set **Sign-in button** to **Hide**.
+
+![Sign-in button set to Hide on an Entra ID connection](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/16f337f3-a346-4a4d-e6c6-f8494065b400/public)
 
 ### (Option 2) Show a universal SSO button for all
 
-If you would prefer users explicitly choose to sign in with SSO, you can add a universal button to the sign in screen. 
+If you would prefer users explicitly choose to sign in with SSO, you can add a universal button to the sign in screen.
 
 1. Go to **Settings > Applications > Your application**.
-2. On the **Details** page scroll down to the **Authentication experience** section. 
+2. On the **Details** page scroll down to the **Authentication experience** section.
 3. Switch on **Show 'Sign in with SSO' button**.
 
-Users click the universal button, enter their credentials, and get routed silently to the IdP for verification. 
+Users click the universal button, enter their credentials, and get routed silently to the IdP for verification.
+
+The universal **Sign in with SSO** button is separate from the per-connection buttons. It is not affected by the **Sign-in button** option on individual connections.
+
+### (Option 3) Show a button for specific connections only
+
+If you want a button for some connections but not others, set **Sign-in button** to **Show** on the connections you want users to see, and **Hide** on the rest. This is useful when you have one connection you want to promote — for example a primary IdP — alongside several that should only ever be reached through home realm discovery.
 
 ## Service Provider vs Identity Provider initiated SSO
 
