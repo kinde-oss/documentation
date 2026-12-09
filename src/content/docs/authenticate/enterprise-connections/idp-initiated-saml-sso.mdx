@@ -40,7 +40,7 @@ keywords:
   - Accept requests
   - unsolicited SAML
   - email address trust
-updated: 2026-11-25
+updated: 2026-12-09
 ---
 
 In this guide, you'll learn how to configure IdP-initiated SSO in Kinde, including setting up the SAML connection, configuring RelayState, configuring your Identity Provider, and testing both SP-initiated and IdP-initiated authentication flows.
@@ -169,6 +169,16 @@ For an organization-level connection, include `org_code` as well:
 https://app.example.com/login?client_id=YOUR_KINDE_CLIENT_ID&connection_id=conn_xxxxxxxx&org_code=org_xxxxxxxx
 ```
 
+#### Hosts that RelayState can use
+
+Kinde only sends the browser to a RelayState URL on a host it already trusts for your application. The host must be one of:
+
+- A domain of your Kinde environment, such as `yourbusiness.kinde.com` or your custom domain, on the default port
+- The host of a callback URL, logout URL, **Application login URI**, or **Application homepage URI** set on the application named by `client_id`
+- For an organization-level connection, the host of the organization's **Application login URI**
+
+If the host doesn't match, sign-in stops with error 9055. Your login route is usually on the same host as your callback URL, so this is often already true. If it's on a different host, add that URL to the application, for example as the **Application login URI**.
+
 <Aside type="warning" title="Keep the RelayState URL short">
 
 The SAML 2.0 specification limits RelayState to 80 bytes. The sample URLs above already exceed that with placeholder values, and real `client_id`, `connection_id`, and `org_code` values make them longer again.
@@ -193,7 +203,9 @@ Kinde redirects the browser to the exact RelayState URL you supply. It does **no
 | `connection_id` | Identifies the enterprise connection to use | Required. Must use this exact query parameter name |
 | `org_code` | Identifies the organization | Required for an organization-level connection. Your application must preserve this value and pass it on to the authorization request |
 
-If either `client_id` or `connection_id` is missing from the RelayState URL, Kinde does not recognize the request as IdP-initiated and sign-in fails. Include both, even though Kinde does not use `client_id` to look up your **Application login URI**.
+If either `client_id` or `connection_id` is missing from the RelayState URL, Kinde does not recognize the request as IdP-initiated and sign-in fails.
+
+Kinde uses `client_id` to check the request before it redirects. The application must exist, the connection must be switched on for it (or belong to an organization), and the RelayState host must be one the application trusts. Kinde doesn't redirect to the application's **Application login URI** for you.
 
 Don't add a `#fragment` or your own `login_hint` parameter to the RelayState URL. When **Use IdP email as login hint** is switched on, Kinde appends `login_hint` to the end of the URL.
 
@@ -341,6 +353,7 @@ Your browser should be sent to your RelayState URL, which starts Kinde login. Be
 | User not created | Provisioning disabled | Enable "Create a user record in Kinde". See [Provision users for enterprise](/authenticate/enterprise-connections/provision-users-enterprise/) |
 | Wrong attributes | Attribute mapping | Check that your IdP attribute names match the mapped keys |
 | Nothing happens after selecting the app tile, or you land on the Kinde login screen | RelayState is only `client_id=...&connection_id=...`, is a relative path, or is not set in the IdP | RelayState must be a full URL including the scheme and host. Confirm it is saved in the IdP (Start URL, Default Relay State, or equivalent) |
+| Error 9055 after selecting the app tile, and RelayState is a full URL | The RelayState host isn't one the application trusts | Use a host listed in [Hosts that RelayState can use](#hosts-that-relaystate-can-use), or add your login route URL to the application as the **Application login URI** |
 | Login does not complete after the redirect | Your login route is sending a Kinde `/oauth2/auth` URL that contains only `client_id` and `connection_id` | Use your SDK's login method, or include callback, `state`, and PKCE parameters |
 | The ordinary Kinde login screen appears instead of the enterprise connection | Your application's login route is not forwarding `connection_id` | Read `connection_id` from the incoming request and pass it to the SDK as `connectionId` |
 | Nothing happens after selecting the app tile, and **Accept requests** is off | IdP-initiated SSO is disabled on the Kinde connection | Switch **Accept requests** on (Step 2) |
