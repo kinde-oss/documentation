@@ -141,11 +141,26 @@ const sidebarData = [
     items: [
       {label: "Overview", link: "/mcp-servers/"},
       {label: "AI agents and MCP apps", link: "/mcp-servers/ai-agents-and-mcp-apps/"},
-      {label: "MCP connections", link: "/mcp-servers/add-mcp-connection/"},
+      {
+        label: "MCP connections",
+        autogenerate: {directory: "mcp-servers/mcp-connections"},
+        collapsed: false
+      },
       {
         label: "Management MCP server",
-        autogenerate: {directory: "mcp-servers/management-mcp-server"},
-        collapsed: false
+        collapsed: false,
+        items: [
+          {label: "Capabilities", link: "/mcp-servers/management-mcp-server/capabilities/"},
+          {label: "Enable AI agent sign-in", link: "/mcp-servers/management-mcp-server/enable-agent-sign-in/"},
+          {label: "ChatGPT", link: "/mcp-servers/management-mcp-server/chatgpt/"},
+          {label: "Claude", link: "/mcp-servers/management-mcp-server/claude/"},
+          {label: "Grok", link: "/mcp-servers/management-mcp-server/grok/"},
+          {
+            label: "Environment API key",
+            autogenerate: {directory: "mcp-servers/management-mcp-server/environment-api-key"},
+            collapsed: false
+          }
+        ]
       }
     ]
   },
