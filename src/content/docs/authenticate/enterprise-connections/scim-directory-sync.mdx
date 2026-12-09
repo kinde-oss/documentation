@@ -10,7 +10,7 @@ relatedArticles:
   - 2c58dabc-fe5c-4919-ade7-4caab8da47e8
   - fcf28a71-c3a8-4474-9564-ad089d3f2105
 description: "Provision, update, and suspend Kinde users from your IdP with SCIM, map directory groups to roles, and enable the directory when you're ready to switch over."
-ai_summary: "Guide to setting up SCIM 2.0 directory sync so an identity provider keeps a Kinde organization's users and roles up to date. Explains that each organization has one directory tied to an enterprise connection, and that Kinde issues a SCIM endpoint URL and secret token for the IdP. Explains that new directories start disabled: the IdP can sync users and groups straight away, but the organization is not managed by directory sync until the directory is enabled, so existing members keep their access while you set up and check the sync. Covers creating a directory, including choosing a connection when more than one is enabled, then configuring provisioning in Microsoft Entra ID and Okta, with the same credential fields for other SCIM 2.0 providers such as Google Workspace, OneLogin, JumpCloud, CyberArk, PingFederate, and Rippling. Describes linking synced groups to Kinde roles, automatic mapping of core user attributes and the enterprise extension, and mapping custom attributes to user properties. Explains enabling the directory as the switch-over, after which members the directory did not provision lose access to the organization, and disabling it again, which needs the delete:scim_directories permission. Explains that users the directory provisioned are always read-only, create, update, suspend, reactivate, and unassign behavior, directory-managed organizations, and how existing users are matched by enterprise identity. Includes token regeneration, connection changes, deletion and the is_enabled field in the Kinde Management API, the supported SCIM operations and error codes, and troubleshooting for failed syncs and members who lose access. Covers the Webhook events options in Manage directory: user.created is off by default because provisioning is treated like an import, and user.updated is on by default and covers profile changes, suspension, restoration, and re-provisioning, with source set to scim. Explains that these options don't create a webhook, which you still subscribe to under Settings > Environment > Webhooks. Intended for developers, enterprise admins, and security engineers on the Scale or Enterprise plan."
+ai_summary: "Guide to setting up SCIM 2.0 directory sync so an identity provider keeps a Kinde organization's users and roles up to date. Explains that each organization has one directory tied to an enterprise connection, and that Kinde issues a SCIM endpoint URL and secret token for the IdP. Explains that new directories start disabled: the IdP can sync users and groups straight away, but the organization is not managed by directory sync until the directory is enabled, so existing members keep their access while you set up and check the sync, and that directories created before this option existed stay enabled. Covers creating a directory, including choosing a connection when more than one is enabled, then configuring provisioning in Microsoft Entra ID and Okta, with the same credential fields for other SCIM 2.0 providers such as Google Workspace, OneLogin, JumpCloud, CyberArk, PingFederate, and Rippling. Describes linking synced groups to Kinde roles, automatic mapping of core user attributes and the enterprise extension, and mapping custom attributes to user properties. Explains enabling the directory as the switch-over, after which members the directory did not provision lose access to the organization, and disabling it again, which needs the delete:scim_directories permission. Explains that users the directory provisioned are always read-only, create, update, suspend, reactivate, and unassign behavior, directory-managed organizations, and how existing users are matched by enterprise identity. Includes token regeneration, connection changes, deletion, the is_enabled field, and org-scoped M2M token limits in the Kinde Management API, the supported SCIM operations and error codes, and troubleshooting for failed syncs and members who lose access. Covers the Webhook events options in Manage directory: user.created is off by default because provisioning is treated like an import, and user.updated is on by default and covers profile changes, suspension, restoration, re-provisioning, and role changes from group-to-role links, with source set to scim. Explains that these options don't create a webhook, which you still subscribe to under Settings > Environment > Webhooks. Intended for developers, enterprise admins, and security engineers on the Scale or Enterprise plan."
 featured: false
 deprecated: false
 topics:
@@ -35,7 +35,7 @@ keywords:
   - custom attributes
   - enable directory
   - disable directory
-updated: 2026-11-21
+updated: 2026-12-09
 ---
 
 <Aside type="upgrade">
@@ -112,7 +112,7 @@ Kinde does not send password or SSO credentials to your IdP, and SCIM does not r
    ![scim directory webhook settings](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/e079624e-ee9e-449b-6b3d-52806b8ded00/socialsharingimage)
 
    - **Send `user.created` when a user is provisioned**: off by default. Provisioning is treated like an import, so new users don't raise `user.created` unless you turn this on.
-   - **Send `user.updated` when a user changes**: on by default. Sends `user.updated` when your IdP updates a user's profile, suspends or restores them, or provisions them again.
+   - **Send `user.updated` when a user changes**: on by default. Sends `user.updated` when your IdP updates a user's profile, suspends or restores them, or provisions them again, and when a group change adds or removes roles through a group-to-role link.
 
    These events have `source` set to `scim`.
 
@@ -239,13 +239,13 @@ When you're ready, enable the directory:
 
 1. On the **Directory** page, under **Directory status**, select **Enable directory sync**.
 
-    ![disabled state scim directory page](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/e46aef4e-6861-4479-1720-5806f6a10600/socialsharingimage)
+   ![disabled state scim directory page](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/e46aef4e-6861-4479-1720-5806f6a10600/socialsharingimage)
 
-2. Read the confirmation, then select **Enable**.
+2. Read the confirmation, then select **Enable**. **Directory status** changes to **Enabled**.
+
+   ![enabled state directory page](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/4f50f9a6-97ca-421f-7372-3fc611141800/socialsharingimage)
 
 Once the directory is enabled, it manages the organization. Only members your IdP has provisioned can access the organization, and members can only be added through your IdP. See [Directory-managed organizations](#directory-managed-organizations).
-
-    ![enabled state directory page](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/4f50f9a6-97ca-421f-7372-3fc611141800/socialsharingimage)
 
 <Aside type="warning">
 
