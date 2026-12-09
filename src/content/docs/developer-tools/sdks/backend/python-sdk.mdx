@@ -32,10 +32,10 @@ keywords:
   - management API
   - PKCE
   - serverless
-updated: 2026-10-22
+updated: 2026-12-09
 featured: false
 deprecated: false
-ai_summary: "Guide to integrating the Kinde Python SDK (kinde-python-sdk) into Python 3.9+ applications. Covers creating a backend web application in Kinde, copying domain, client ID, and client secret, and setting callback and logout URLs. Explains how to choose among the OAuth client for Flask and FastAPI, AsyncOAuth for native async and serverless apps, and SmartOAuth for mixed sync and async contexts, including the create_oauth_client factory, plus AWS Lambda and Google Cloud Functions examples with custom token storage. Documents the authentication flow: login, register, callback, logout, automatic route registration, and manual Flask and FastAPI routes. Shows how to check user permissions, read string, boolean, and integer feature flags, and access token claims. Covers organization sign-in, token refresh, and session configuration. Describes creating a machine-to-machine application, authorizing the Kinde Management API, and using the synchronous ManagementClient for users, organizations, and invites. Lists required environment variables such as KINDE_HOST and the PKCE grant type, and separate KINDE_MANAGEMENT_CLIENT_ID credentials. Includes migration from the v1 KindeApiClient and exception handling for authentication and Management API errors. Intended for developers integrating Kinde into Python backends."
+ai_summary: "Guide to integrating the Kinde Python SDK (kinde-python-sdk) into Python 3.9+ applications. Covers creating a backend web application in Kinde, copying domain, client ID, and client secret, and setting callback and logout URLs. Explains how to choose among the OAuth client for Flask and FastAPI, AsyncOAuth for native async and serverless apps, and SmartOAuth for mixed sync and async contexts, including the create_oauth_client factory, plus AWS Lambda and Google Cloud Functions examples with shared custom storage. Documents the authentication flow: login, register, callback, logout, the routes the SDK registers automatically, FastAPI session middleware, and adding your own Flask and FastAPI routes. Shows how to check user permissions, read string, boolean, and integer feature flags, and access token claims. Covers creating organizations and organization sign-in, token refresh, and session configuration. Describes creating a machine-to-machine application, authorizing the Kinde Management API, and using the synchronous ManagementClient for users, organizations, and invites. Lists the environment variables the SDK reads, such as KINDE_HOST and KINDE_POST_LOGOUT_REDIRECT_URI, the Flask session variables, and separate KINDE_MANAGEMENT_CLIENT_ID credentials. Includes migration from the v1 KindeApiClient and exception handling for authentication and Management API errors. Intended for developers integrating Kinde into Python backends."
 ---
 
 The Kinde Python SDK allows developers to quickly and securely integrate a new or an existing Python application into the Kinde platform. The SDK supports both Flask and FastAPI frameworks through a single unified interface.
@@ -76,9 +76,16 @@ For new projects, you can find our [Starter Kit on GitHub](https://github.com/ki
 
 ## Install the SDK
 
-Install [PIP](https://pip.pypa.io/en/stable/installation/) and then execute the following command:
+Install [PIP](https://pip.pypa.io/en/stable/installation/) and then install the SDK with the extra for your framework:
 
 ```bash
+# Flask (installs Flask and Flask-Session)
+pip install "kinde-python-sdk[flask]"
+
+# FastAPI (installs FastAPI and Uvicorn)
+pip install "kinde-python-sdk[fastapi]"
+
+# Standalone or serverless, with no framework
 pip install kinde-python-sdk
 ```
 
@@ -113,8 +120,8 @@ The Kinde Python SDK provides three client types to suit different application n
 | Framework support | Flask, FastAPI | Any async framework | Any context |
 | Sync operations | ✅ | ❌ | ✅ (context-aware) |
 | Async operations | ✅ (via adapters) | ✅ (native) | ✅ (native) |
-| Route registration | ✅ Automatic | ❌ Manual | ❌ Manual |
-| Session management | ✅ Built-in | ⚠️ Custom | ⚠️ Custom |
+| Route registration | ✅ Automatic | ✅ With `framework` and `app` | ✅ With `framework` and `app` |
+| Session management | ✅ Built-in | ✅ With `framework` and `app`, otherwise custom | ✅ With `framework` and `app`, otherwise custom |
 | Best for | Framework apps | Pure async apps | Mixed contexts |
 
 ## Configure your app
@@ -135,8 +142,11 @@ oauth = OAuth(
 )
 
 # For FastAPI applications
+import os
 from fastapi import FastAPI
+from starlette.middleware.sessions import SessionMiddleware
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ["SECRET_KEY"])  # required, see below
 oauth = OAuth(
     framework="fastapi",
     app=app  # optional: pass your FastAPI app instance
@@ -168,26 +178,32 @@ register_url = await oauth.register()
 
 ### SmartOAuth client (context-aware)
 
-The `SmartOAuth` client automatically adapts to sync or async contexts:
+The `SmartOAuth` client wraps both clients so one object works in sync and async code. Its read methods (`is_authenticated()`, `get_user_info()`, and `get_tokens()`) are synchronous, and `get_user_info_async()` is there for async code. The URL and callback methods (`login()`, `register()`, `logout()`, and `handle_redirect()`) are always async: await them in async code, or run them with `asyncio.run()` from sync code.
 
 ```python
+import asyncio
 from kinde_sdk.auth.smart_oauth import SmartOAuth
 
 # Initialize SmartOAuth client
 oauth = SmartOAuth()
 
-# Works in async context
+# Async code
 async def async_function():
-    login_url = await oauth.login()  # Returns coroutine
+    login_url = await oauth.login()
+    user = await oauth.get_user_info_async()
 
-# Works in sync context
+# Sync code
 def sync_function():
-    login_url = oauth.login()  # Returns URL directly
+    login_url = asyncio.run(oauth.login())  # login() is always async
+    if oauth.is_authenticated():
+        user = oauth.get_user_info()  # returns the profile directly
 ```
 
+Calling a sync read method such as `get_user_info()` from async code still works, but it emits a one-time `DeprecationWarning`. Use `get_user_info_async()` there.
+
 **Key features:**
-- Context-aware behavior (sync/async)
-- Works in both sync and async code
+- One client for sync and async code
+- Sync and async versions of user info
 - Flexible usage patterns
 - Ideal for libraries and utilities
 
@@ -214,64 +230,66 @@ For serverless functions (AWS Lambda, Google Cloud Functions, Azure Functions), 
 
 ### AWS Lambda example
 
+Lambda calls Python handlers synchronously, so the handler runs the async SDK calls with `asyncio.run()`. In standalone mode the SDK doesn't track the browser session for you. After the callback, give the browser an identifier (here, a cookie). On later requests, pass it to `KindeSessionManagement.set_user_id()` before you check authentication, so the SDK knows whose tokens to use.
+
 ```python
+import asyncio
 import json
 import uuid
+from http.cookies import SimpleCookie
+
+from kinde_sdk import KindeSessionManagement
 from kinde_sdk.auth.async_oauth import AsyncOAuth
+from kinde_sdk.core.exceptions import KindeException
 
-# Initialize client (can be outside handler for reuse)
+# Create the client outside the handler so warm invocations reuse it
 oauth = AsyncOAuth()
+sessions = KindeSessionManagement()
 
-async def lambda_handler(event, context):
-    """AWS Lambda handler for authentication."""
-    try:
-        # Handle login
-        if event.get('path') == '/login':
-            login_url = await oauth.login()
-            return {
-                'statusCode': 302,
-                'headers': {'Location': login_url}
-            }
-        
-        # Handle callback
-        if event.get('path') == '/callback':
-            code = event.get('queryStringParameters', {}).get('code')
-            state = event.get('queryStringParameters', {}).get('state')
-            
-            if not code:
-                return {
-                    'statusCode': 400,
-                    'body': json.dumps({'error': 'No code provided'})
-                }
-            
-            # Use an identifier you persist for this user (for example, in a cookie)
-            user_id = str(uuid.uuid4())
-            await oauth.handle_redirect(code, user_id, state)
-            return {
-                'statusCode': 200,
-                'body': json.dumps({'message': 'Authenticated successfully'})
-            }
-        
-        # Check authentication
-        if event.get('path') == '/user':
-            if oauth.is_authenticated():
-                user_info = await oauth.get_user_info_async()
-                return {
-                    'statusCode': 200,
-                    'body': json.dumps(user_info)
-                }
-            else:
-                login_url = await oauth.login()
-                return {
-                    'statusCode': 302,
-                    'headers': {'Location': login_url}
-                }
-    
-    except Exception as e:
+def get_user_id(event):
+    """Read the user ID cookie set by the callback (API Gateway REST API event)."""
+    headers = {k.lower(): v for k, v in (event.get('headers') or {}).items()}
+    cookie = SimpleCookie(headers.get('cookie', ''))
+    return cookie['kinde_user_id'].value if 'kinde_user_id' in cookie else None
+
+async def handle(event):
+    path = event.get('path')
+    params = event.get('queryStringParameters') or {}
+
+    if path == '/login':
+        return {'statusCode': 302, 'headers': {'Location': await oauth.login()}}
+
+    if path == '/callback':
+        if not params.get('code'):
+            return {'statusCode': 400, 'body': json.dumps({'error': 'No code provided'})}
+        user_id = str(uuid.uuid4())
+        try:
+            await oauth.handle_redirect(params['code'], user_id, params.get('state'))
+        except KindeException:
+            return {'statusCode': 400, 'body': json.dumps({'error': 'Authentication failed'})}
+        # The random ID acts as a session token, so keep the cookie HttpOnly and Secure
         return {
-            'statusCode': 500,
-            'body': json.dumps({'error': str(e)})
+            'statusCode': 302,
+            'headers': {
+                'Location': '/user',
+                'Set-Cookie': f'kinde_user_id={user_id}; HttpOnly; Secure; SameSite=Lax; Path=/',
+            },
         }
+
+    if path == '/user':
+        user_id = get_user_id(event)
+        if user_id:
+            sessions.set_user_id(user_id)  # tell the SDK whose tokens to use
+        if not user_id or not oauth.is_authenticated():
+            return {'statusCode': 302, 'headers': {'Location': await oauth.login()}}
+        user_info = await oauth.get_user_info_async()
+        return {'statusCode': 200, 'body': json.dumps(user_info)}
+
+    return {'statusCode': 404}
+
+def lambda_handler(event, context):
+    """AWS Lambda handler. Lambda calls it synchronously."""
+    return asyncio.run(handle(event))
 ```
 
 ### Google Cloud Functions example
@@ -279,54 +297,84 @@ async def lambda_handler(event, context):
 ```python
 import asyncio
 import uuid
-from flask import Request, redirect
+from flask import Request, make_response, redirect
+from kinde_sdk import KindeSessionManagement
 from kinde_sdk.auth.async_oauth import AsyncOAuth
 
 oauth = AsyncOAuth()
+sessions = KindeSessionManagement()
 
 def cloud_function_handler(request: Request):
     """Google Cloud Function handler."""
     async def handle_request():
         if request.path == '/login':
-            url = await oauth.login()
-            return redirect(url, code=302)
-        
+            return redirect(await oauth.login(), code=302)
+
         if request.path == '/callback':
-            code = request.args.get('code')
-            state = request.args.get('state')
-            # Use an identifier you persist for this user (for example, in a cookie)
             user_id = str(uuid.uuid4())
-            await oauth.handle_redirect(code, user_id, state)
-            return {'message': 'Authenticated'}, 200
-    
+            await oauth.handle_redirect(
+                request.args.get('code'), user_id, request.args.get('state')
+            )
+            # The random ID acts as a session token, so keep the cookie HttpOnly and Secure
+            response = make_response(redirect('/user', code=302))
+            response.set_cookie('kinde_user_id', user_id, httponly=True, secure=True, samesite='Lax')
+            return response
+
+        if request.path == '/user':
+            user_id = request.cookies.get('kinde_user_id')
+            if user_id:
+                sessions.set_user_id(user_id)  # tell the SDK whose tokens to use
+            if not user_id or not oauth.is_authenticated():
+                return redirect(await oauth.login(), code=302)
+            return await oauth.get_user_info_async()
+
+        return 'Not found', 404
+
     return asyncio.run(handle_request())
 ```
 
-### Token storage for serverless
+### Storage for serverless
 
-In serverless environments, you'll need to implement custom token storage:
+By default, standalone mode keeps tokens and the sign-in in progress (state, nonce, and PKCE verifier) in the memory of the running instance. The login and the callback then have to reach the same warm instance, and a cold start loses every session. In production, keep this data in a store that all instances share.
+
+To do that, subclass `StorageInterface`, register a factory for it with `StorageFactory`, and select it with `storage_config`. The storage methods are synchronous, and values are JSON-serializable dicts.
 
 ```python
+import json
+import os
+from typing import Dict, Optional
+
+import redis
 from kinde_sdk.auth.async_oauth import AsyncOAuth
+from kinde_sdk.core.storage.storage_factory import StorageFactory
+from kinde_sdk.core.storage.storage_interface import StorageInterface
 
-class ServerlessTokenStorage:
-    """Custom token storage for serverless environments."""
-    
-    def __init__(self, storage_backend):  # e.g., Redis, DynamoDB, etc.
-        self.storage = storage_backend
-    
-    async def store_tokens(self, user_id: str, tokens: dict):
-        await self.storage.set(f"tokens:{user_id}", tokens, ttl=3600)
-    
-    async def get_tokens(self, user_id: str) -> dict:
-        return await self.storage.get(f"tokens:{user_id}")
-    
-    async def clear_tokens(self, user_id: str):
-        await self.storage.delete(f"tokens:{user_id}")
+redis_client = redis.Redis.from_url(os.environ["REDIS_URL"])
 
-# Usage
-storage = ServerlessTokenStorage(redis_client)
-oauth = AsyncOAuth(token_storage=storage)
+class RedisStorage(StorageInterface):
+    """Keeps SDK data in Redis so every function instance can read it."""
+
+    def get(self, key: str) -> Optional[Dict]:
+        raw = redis_client.get(f"kinde:{key}")
+        return json.loads(raw) if raw else None
+
+    def set(self, key: str, value: Dict) -> None:
+        redis_client.set(f"kinde:{key}", json.dumps(value))
+
+    def set_flat(self, value: str) -> None:
+        redis_client.set("kinde:_flat_data", value)
+
+    def delete(self, key: str) -> None:
+        redis_client.delete(f"kinde:{key}")
+
+class RedisStorageFactory:
+    @staticmethod
+    def create_storage(config):
+        return RedisStorage()
+
+# Register the storage type, then select it when you create the client
+StorageFactory.register_framework_factory("redis", RedisStorageFactory)
+oauth = AsyncOAuth(storage_config={"type": "redis"})
 ```
 
 ## Authentication flow
@@ -348,9 +396,21 @@ The Kinde client provides methods for easy sign in and sign up. You can add butt
 </div>
 ```
 
-### Automatic Route Registration
+### Automatic route registration
 
-The framework wrapper can automatically register all necessary routes. For Flask:
+When you pass your app to `OAuth`, the SDK registers the routes for the sign-in flow on it:
+
+| Route | What it does |
+|-------|--------------|
+| `/login` | Redirects to Kinde sign-in. Passes an `invitation_code` query parameter through to Kinde. |
+| `/register` | Redirects to Kinde sign-up. |
+| `/callback` | Checks the state, exchanges the code for tokens, stores them in the session, and redirects to `/`. It must match the callback URL you set in Kinde. |
+| `/logout` | Clears the session and redirects to Kinde to sign out. |
+| `/user` | Returns the signed-in user's profile, or redirects to sign-in. |
+
+Don't add your own handlers on these paths. Flask fails at startup with `AssertionError: View function mapping is overwriting an existing endpoint function`, and FastAPI keeps the SDK's handler and never calls yours. To customize sign-in, add a route on another path (see [Adding your own routes](#adding-your-own-routes)).
+
+For Flask:
 
 ```python
 from kinde_sdk.auth.oauth import OAuth
@@ -363,300 +423,156 @@ oauth = OAuth(
 )
 ```
 
+The SDK also sets up server-side sessions on the Flask app with Flask-Session, configured from `SECRET_KEY`, `SESSION_TYPE`, and `SESSION_FILE_DIR` (see [Environment variables](#environment-variables)).
+
 For FastAPI:
 
 ```python
-from kinde_sdk.auth.oauth import OAuth
+import os
 from fastapi import FastAPI
+from starlette.middleware.sessions import SessionMiddleware
+from kinde_sdk.auth.oauth import OAuth
 
 app = FastAPI()
+# The SDK keeps the user's session in request.session, so add session middleware
+app.add_middleware(SessionMiddleware, secret_key=os.environ["SECRET_KEY"])
+
 oauth = OAuth(
     framework="fastapi",
     app=app
 )
 ```
+
+FastAPI has no built-in session, so you must add session middleware. Without it, the SDK's routes fail with `AssertionError: SessionMiddleware must be installed to access request.session`. The shorter FastAPI samples later on this page leave this line out, but your app still needs it.
+
+Starlette's `SessionMiddleware` needs the `itsdangerous` package (`pip install itsdangerous`). It keeps the whole session in a signed cookie, and the SDK stores the user's tokens in the session, so the cookie can grow past the browser's 4 KB limit. In production, use session middleware that stores sessions on the server, like the [in-memory middleware in the SDK's FastAPI example](https://github.com/kinde-oss/kinde-python-sdk/blob/main/kinde_fastapi/examples/session.py) or one backed by Redis or your database.
 
 ### Framework-specific implementation guides
 
 #### Flask implementation
 
-Flask applications use the `OAuth` client with framework support, or `AsyncOAuth` for async patterns.
-
-**Using OAuth client (recommended for Flask):**
+Flask applications use the `OAuth` client. Let the SDK handle the sign-in routes, and check authentication in your own routes.
 
 ```python
-import asyncio
-import uuid
-from flask import Flask, request, session, redirect, url_for
+from flask import Flask, redirect
 from kinde_sdk.auth.oauth import OAuth
 
 app = Flask(__name__)
-app.secret_key = 'your-secret-key'
+# Registers /login, /register, /callback, /logout, and /user
+oauth = OAuth(framework="flask", app=app)
 
-oauth = OAuth(
-    framework="flask",
-    app=app
-)
+@app.route('/')
+def index():
+    if not oauth.is_authenticated():
+        return '<a href="/login">Sign in</a> or <a href="/register">sign up</a>'
+    return '<p>You are signed in.</p><a href="/logout">Sign out</a>'
 
-@app.route('/login')
-def login():
-    """Redirect to Kinde login page."""
-    login_url = asyncio.run(oauth.login())
-    return redirect(login_url)
-
-@app.route('/register')
-def register():
-    """Redirect to Kinde registration page."""
-    register_url = asyncio.run(oauth.register())
-    return redirect(register_url)
-
-@app.route('/callback')
-def callback():
-    """Handle the OAuth callback from Kinde."""
-    try:
-        code = request.args.get('code')
-        state = request.args.get('state')
-        
-        if not code:
-            return "Authentication failed: No code provided", 400
-        
-        user_id = session.get('user_id') or str(uuid.uuid4())
-        result = asyncio.run(oauth.handle_redirect(code, user_id, state))
-        session['user_id'] = user_id
-        return redirect(url_for('index'))
-    except Exception as e:
-        return f"Authentication failed: {str(e)}", 400
-
-@app.route('/logout')
-def logout():
-    """Logout the user and redirect to Kinde logout page."""
-    user_id = session.get('user_id')
-    session.clear()
-    logout_url = asyncio.run(oauth.logout(user_id))
-    return redirect(logout_url)
-
-@app.route('/user')
-def get_user():
-    """Get the current user's information."""
-    try:
-        if not oauth.is_authenticated():
-            login_url = asyncio.run(oauth.login())
-            return redirect(login_url)
-        return oauth.get_user_info()
-    except Exception as e:
-        return f"Failed to get user info: {str(e)}", 400
+@app.route('/dashboard')
+def dashboard():
+    """A page only signed-in users can see."""
+    if not oauth.is_authenticated():
+        return redirect('/login')
+    return oauth.get_user_info()
 ```
 
 #### FastAPI implementation
 
-FastAPI natively supports async/await, making it ideal for async operations.
+FastAPI natively supports async/await, making it ideal for async operations. `is_authenticated()` can refresh an expired access token, and `get_user_info()` calls Kinde. Both make blocking HTTP requests, so run them off the event loop in `async` routes.
 
 **Using OAuth client with FastAPI:**
 
 ```python
 import asyncio
-import uuid
-from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import RedirectResponse
+import os
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse, RedirectResponse
+from starlette.middleware.sessions import SessionMiddleware
 from kinde_sdk.auth.oauth import OAuth
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ["SECRET_KEY"])
+# Registers /login, /register, /callback, /logout, and /user
+oauth = OAuth(framework="fastapi", app=app)
 
-oauth = OAuth(
-    framework="fastapi",
-    app=app
-)
+@app.get("/", response_class=HTMLResponse)
+async def index():
+    if not await asyncio.to_thread(oauth.is_authenticated):
+        return '<a href="/login">Sign in</a> or <a href="/register">sign up</a>'
+    return '<p>You are signed in.</p><a href="/logout">Sign out</a>'
 
-@app.get("/login")
-async def login(request: Request):
-    """Redirect to Kinde login page."""
-    url = await oauth.login()
-    return RedirectResponse(url=url)
-
-@app.get("/register")
-async def register(request: Request):
-    """Redirect to Kinde registration page."""
-    url = await oauth.register()
-    return RedirectResponse(url=url)
-
-@app.get("/callback")
-async def callback(request: Request, code: str, state: str = None):
-    """Handle the OAuth callback from Kinde."""
-    try:
-        # request.session requires Starlette's SessionMiddleware
-        user_id = request.session.get("user_id") or str(uuid.uuid4())
-        await oauth.handle_redirect(code, user_id, state)
-        request.session["user_id"] = user_id
-        return RedirectResponse(url="/")
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Authentication failed: {str(e)}")
-
-@app.get("/logout")
-async def logout(request: Request):
-    """Logout the user and redirect to Kinde logout page."""
-    await oauth.logout()
-    return RedirectResponse(url="/")
-
-@app.get("/user")
-async def get_user(request: Request):
-    """Get the current user's information."""
-    if not oauth.is_authenticated():
-        url = await oauth.login()
-        return RedirectResponse(url=url)
-    # get_user_info() uses a blocking HTTP call, so run it off the event loop
+@app.get("/dashboard")
+async def dashboard():
+    """A page only signed-in users can see."""
+    if not await asyncio.to_thread(oauth.is_authenticated):
+        return RedirectResponse(url="/login")
     return await asyncio.to_thread(oauth.get_user_info)
 ```
 
-**Using AsyncOAuth client with FastAPI (for more control):**
+**Using AsyncOAuth client with FastAPI:**
 
-```python
-import uuid
-from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import RedirectResponse
-from kinde_sdk.auth.async_oauth import AsyncOAuth
-
-app = FastAPI()
-oauth = AsyncOAuth()
-
-@app.get("/login")
-async def login(request: Request):
-    url = await oauth.login()
-    return RedirectResponse(url=url)
-
-@app.get("/callback")
-async def callback(request: Request, code: str, state: str = None):
-    try:
-        # request.session requires Starlette's SessionMiddleware
-        user_id = request.session.get("user_id") or str(uuid.uuid4())
-        await oauth.handle_redirect(code, user_id, state)
-        request.session["user_id"] = user_id
-        return RedirectResponse(url="/")
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
-```
-
-### Manual route implementation
-
-If you prefer to implement the routes manually, here's how you can do it:
-
-For Flask:
+`AsyncOAuth` takes the same arguments as `OAuth`. With `framework` and `app`, it registers the same routes and adds `get_user_info_async()`, which fetches the profile without blocking the event loop.
 
 ```python
 import asyncio
-import uuid
-from flask import Flask, request, session, redirect
+import os
+from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from starlette.middleware.sessions import SessionMiddleware
+from kinde_sdk.auth.async_oauth import AsyncOAuth
+
+app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ["SECRET_KEY"])
+oauth = AsyncOAuth(framework="fastapi", app=app)
+
+@app.get("/dashboard")
+async def dashboard():
+    if not await asyncio.to_thread(oauth.is_authenticated):
+        return RedirectResponse(url="/login")
+    return await oauth.get_user_info_async()
+```
+
+### Adding your own routes
+
+The SDK's routes cover the standard flow. To start sign-in with extra options, add a route on a different path that builds the sign-in URL itself. Kinde still redirects back to `/callback`, which the SDK handles. `login()` and `register()` accept options such as `login_hint` (pre-fills the email), `org_code`, `connection_id`, and `lang`.
+
+Flask doesn't natively support async/await like FastAPI does, so run the async URL methods with `asyncio.run()`:
+
+```python
+import asyncio
+from flask import Flask, redirect, request
 from kinde_sdk.auth.oauth import OAuth
 
 app = Flask(__name__)
-oauth = OAuth(
-    framework="flask",
-    app=app
-)
+oauth = OAuth(framework="flask", app=app)
 
-@app.route('/login')
-def login():
-    """Redirect to Kinde login page."""
-    login_url = asyncio.run(oauth.login())
+@app.route('/sign-in-with-email')
+def sign_in_with_email():
+    """Start sign-in with the email field already filled in."""
+    email = request.args.get('email')
+    login_url = asyncio.run(oauth.login({"login_hint": email} if email else None))
     return redirect(login_url)
-
-@app.route('/register')
-def register():
-    """Redirect to Kinde registration page."""
-    register_url = asyncio.run(oauth.register())
-    return redirect(register_url)
-
-@app.route('/callback')
-def callback():
-    """Handle the OAuth callback from Kinde."""
-    try:
-        code = request.args.get('code')
-        state = request.args.get('state')
-        
-        if not code:
-            return "Authentication failed: No code provided", 400
-        
-        # Generate a unique user ID for the session
-        user_id = session.get('user_id') or str(uuid.uuid4())
-        
-        # Use OAuth's handle_redirect method to process the callback
-        result = asyncio.run(oauth.handle_redirect(code, user_id, state))
-        
-        # Store user ID in session
-        session['user_id'] = user_id
-        
-        return redirect('/')
-    except Exception as e:
-        return f"Authentication failed: {str(e)}", 400
-
-@app.route('/logout')
-def logout():
-    """Logout the user and redirect to Kinde logout page."""
-    user_id = session.get('user_id')
-    session.clear()
-    logout_url = asyncio.run(oauth.logout(user_id))
-    return redirect(logout_url)
-
-@app.route('/user')
-def get_user():
-    """Get the current user's information."""
-    try:
-        if not oauth.is_authenticated():
-            login_url = asyncio.run(oauth.login())
-            return redirect(login_url)
-        
-        return oauth.get_user_info()
-    except Exception as e:
-        return f"Failed to get user info: {str(e)}", 400
 ```
 
 For FastAPI:
 
 ```python
-import asyncio
-import uuid
+import os
 from typing import Optional
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from starlette.middleware.sessions import SessionMiddleware
 from kinde_sdk.auth.oauth import OAuth
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ["SECRET_KEY"])
 oauth = OAuth(framework="fastapi", app=app)
 
-@app.get("/login")
-async def login(request: Request):
-    url = await oauth.login()
+@app.get("/sign-in-with-email")
+async def sign_in_with_email(email: Optional[str] = None):
+    """Start sign-in with the email field already filled in."""
+    url = await oauth.login({"login_hint": email} if email else None)
     return RedirectResponse(url=url)
-
-@app.get("/register")
-async def register(request: Request):
-    url = await oauth.register()
-    return RedirectResponse(url=url)
-
-@app.get("/callback")
-async def callback(request: Request, code: str, state: Optional[str] = None):
-    try:
-        # request.session requires Starlette's SessionMiddleware
-        user_id = request.session.get("user_id") or str(uuid.uuid4())
-        await oauth.handle_redirect(code, user_id, state)
-        request.session["user_id"] = user_id
-        return RedirectResponse(url="/")
-    except Exception as e:
-        return HTMLResponse(f"Authentication failed: {str(e)}")
-
-@app.get("/logout")
-async def logout(request: Request):
-    request.session.clear()
-    return RedirectResponse(url=await oauth.logout())
-
-@app.get("/user")
-async def get_user(request: Request):
-    if not oauth.is_authenticated():
-        return RedirectResponse(url=await oauth.login())
-    # get_user_info() uses a blocking HTTP call, so run it off the event loop
-    return await asyncio.to_thread(oauth.get_user_info)
 ```
-
-The manual implementation gives you more control over the authentication flow and allows you to add custom logic like session management, error handling, and logging. Note that Flask requires special handling of async methods using `asyncio` since it doesn't natively support async/await like FastAPI does.
 
 ### Authentication flow steps
 
@@ -1118,27 +1034,30 @@ Here are some common claims you might want to access:
 
 ### Create an organization
 
-To create a new organization within your application, you will need to run a similar function to below:
+To let a user create an organization as they sign up, pass `is_create_org` to `register()`. `org_name` is optional and pre-fills the organization name. For example, in Flask:
 
 ```python
-return app.redirect(oauth.create_org())
+import asyncio
+from flask import redirect
+
+@app.route('/create-organization')
+def create_organization():
+    url = asyncio.run(oauth.register({"is_create_org": True, "org_name": "Acme"}))
+    return redirect(url)
 ```
 
 ### Sign up and sign in to organizations
 
-Kinde has a unique code for every organization. You'll have to pass this code through when you register a new user or sign in to a particular organization. Example function below:
+Kinde has a unique code for every organization. Pass it as `org_code` to sign a user up to, or in to, a particular organization. Kinde redirects back to the SDK's `/callback` route as usual.
 
 ```python
-oauth.get_claim("org_code")
+@app.route('/orgs/<org_code>/login')
+def org_login(org_code):
+    return redirect(asyncio.run(oauth.login({"org_code": org_code})))
 
-@app.route("/login")
-def login():
-    return app.redirect(oauth.get_login_url())
-
-
-@app.route("/register")
-def register():
-    return app.redirect(oauth.get_register_url())
+@app.route('/orgs/<org_code>/register')
+def org_register(org_code):
+    return redirect(asyncio.run(oauth.register({"org_code": org_code})))
 ```
 
 Following authentication, Kinde provides a json web token (jwt) to your application. Along with the standard information we also include the `org_code` and the permissions for that organization (this is important as a user can belong to multiple organizations and have different permissions for each).
@@ -1147,39 +1066,38 @@ Example of a returned token:
 
 ```python
 {
-   "aud": [],
-   "exp": 1658475930,
-   "iat": 1658472329,
-   "iss": "https://your_subdomain.kinde.com",
-   "jti": "123457890",
-   "org_code": "org_1234",
-   "permissions": ["read:todos", "create:todos"],
-   "scp": [
-		   "openid",
-		   "profile",
-		   "email",
-		   "offline
-   ],
-   "sub": "kp:123457890"
+    "aud": [],
+    "exp": 1658475930,
+    "iat": 1658472329,
+    "iss": "https://your_subdomain.kinde.com",
+    "jti": "123457890",
+    "org_code": "org_1234",
+    "permissions": ["read:todos", "create:todos"],
+    "scp": ["openid", "profile", "email", "offline"],
+    "sub": "kp:123457890"
 }
 ```
 
-The `id_token` will also contain an array of organizations that a user belongs to - this is useful if you wanted to build out an organization switcher for example.
+The `id_token` also contains an array of the organizations the user belongs to. This is useful if you want to build an organization switcher, for example.
 
 ```python
 {
-		...
-		"org_codes": ["org_1234", "org_4567"],
-		...
-};
+    "org_codes": ["org_1234", "org_4567"]
+}
 ```
 
-There are two helper functions you can use to extract information:
+Read both with the [`claims` helper](#claims):
 
 ```python
-oauth.get_organization()
+from kinde_sdk.auth import claims
 
-oauth.get_user_organizations()
+# The organization the user signed in to
+org_code = await claims.get_claim("org_code")
+print(org_code["value"])
+
+# Every organization the user belongs to
+org_codes = await claims.get_claim("org_codes", token_type="id_token")
+print(org_codes["value"])
 ```
 
 For more information about how organizations work in Kinde, see [Kinde organizations for developers](/build/organizations/orgs-for-developers/).
@@ -1193,7 +1111,7 @@ The Kinde Python SDK automatically handles token and session management for your
 - **Session management**: Handles user sessions across requests
 - **Framework integration**: Works seamlessly with Flask and FastAPI session systems
 
-The SDK uses the session configuration from your environment variables (`SECRET_KEY`, `SESSION_TYPE`, `SESSION_PERMANENT`) to manage sessions appropriately for your chosen framework.
+For Flask, the SDK stores sessions on the server with Flask-Session, configured from `SECRET_KEY`, `SESSION_TYPE`, and `SESSION_FILE_DIR`. For FastAPI, it uses `request.session` from the session middleware you add.
 
 #### Token types
 
@@ -1215,10 +1133,10 @@ The SDK supports two types of tokens:
 
 The SDK automatically integrates with your framework's session system:
 
-- **Flask**: Uses Flask's built-in session management
-- **FastAPI**: Integrates with FastAPI's session handling
+- **Flask**: Sets up server-side sessions with Flask-Session
+- **FastAPI**: Uses `request.session`, so add session middleware (see [Automatic route registration](#automatic-route-registration))
 
-You don't need to manually manage tokens or sessions - the SDK handles this automatically for you.
+Once the session is set up, you don't need to manage tokens yourself. The SDK stores and refreshes them for you.
 
 ## Management API
 
@@ -1239,7 +1157,7 @@ See [Connect to the Kinde API](/developer-tools/kinde-api/connect-to-kinde-api/)
 
 ### Getting started
 
-Create a `ManagementClient` with those M2M credentials. Pass the domain as a hostname only, with no `https://` prefix. The client adds the scheme itself. It requests a token with the client credentials grant on the first API call, so incorrect credentials fail on that call, not when you construct the client.
+Create a `ManagementClient` with those M2M credentials. Pass the domain as a hostname only, with no `https://` prefix. The client adds the scheme itself. It requests a token with the client credentials grant on the first API call, so incorrect credentials fail on that call, not when you construct the client. That failure is a plain `Exception`, not an `ApiException` (see [Token management](#token-management)).
 
 ```python
 from kinde_sdk.management import ManagementClient
@@ -1382,6 +1300,7 @@ new_invite = management.organizations_api.create_organization_invite(
         first_name="Jane",
         last_name="Doe",
         roles=["member"],  # role keys to assign on acceptance
+        send_email=True,  # defaults to False, which creates the invite without emailing it
     ),
 )
 
@@ -1414,7 +1333,7 @@ def list_organizations():
 
 ### Error handling
 
-Management API methods raise `ApiException` (and typed subclasses such as `NotFoundException` and `UnauthorizedException`) from `kinde_sdk.management.exceptions`. The exception exposes `.status`, `.reason`, and `.body`.
+Management API methods raise `ApiException` (and typed subclasses such as `NotFoundException` and `UnauthorizedException`) from `kinde_sdk.management.exceptions`. The exception exposes `.status`, `.reason`, and `.body`. `.status` is `0` when the request got no HTTP response, such as on an SSL error. Failing to get the access token raises a plain `Exception` instead (see [Token management](#token-management)).
 
 ```python
 from fastapi import FastAPI, HTTPException
@@ -1435,7 +1354,8 @@ def get_user(user_id: str):
     except NotFoundException:
         raise HTTPException(status_code=404, detail="User not found")
     except ApiException as e:
-        raise HTTPException(status_code=e.status, detail=e.reason)
+        # status is 0 when the request never got a response (for example, an SSL error)
+        raise HTTPException(status_code=e.status or 500, detail=e.reason)
 ```
 
 ### Token management
@@ -1448,13 +1368,15 @@ The Management API client has its own token management, separate from the core S
 - Shares the cached token across `ManagementClient` instances that use the same domain and client ID
 - Handles concurrent requests safely
 
-Token lifetime is set on the M2M application in Kinde, not in the SDK. You don't need to manage these tokens yourself. Incorrect credentials surface on the first API call, as `UnauthorizedException`, rather than when the client is created.
+Token lifetime is set on the M2M application in Kinde, not in the SDK. You don't need to manage these tokens yourself.
+
+If the client can't get a token, for example because the credentials are wrong or Kinde can't be reached, the API call raises a plain `Exception` whose message starts with `Token request failed`. It isn't an `ApiException`, so handlers that catch only `ApiException` won't see it. This happens on the first API call, not when the client is created.
 
 ### Best practices
 
 1. **Use a dedicated M2M application**: Create a separate machine-to-machine application for the Management API and enable only the scopes it needs.
 2. **Call the resource APIs**: Use `management.users_api`, `management.organizations_api`, and the other `<resource>_api` attributes. The flat methods on `ManagementClient` are deprecated.
-3. **Handle API errors appropriately**: Wrap calls in try/except and handle `ApiException` (and its subclasses) from `kinde_sdk.management.exceptions`.
+3. **Handle API errors appropriately**: Wrap calls in try/except and handle `ApiException` (and its subclasses) from `kinde_sdk.management.exceptions`. Token request failures raise a plain `Exception`.
 4. **Cache results when appropriate**: Reduce API calls by caching data such as users, organizations, and roles.
 5. **Keep your client credentials secure**: Use environment variables and never commit secrets to version control.
 6. **Add retry logic for transient failures**: Retry with exponential backoff on network errors and 5xx responses.
@@ -1464,36 +1386,29 @@ For more information about the Management API endpoints and capabilities, see th
 
 ## Environment variables
 
-The Kinde Python SDK uses environment variables for configuration. Here are all the supported variables:
+The `OAuth`, `AsyncOAuth`, and `SmartOAuth` clients read these environment variables when you don't pass the matching constructor argument. The SDK reads them from the process environment and doesn't load a `.env` file itself. To use one, call `load_dotenv()` from `python-dotenv` (installed with the SDK) before you create the client.
 
 ### Required variables
 
 - `KINDE_CLIENT_ID` - Your application's client ID from Kinde
 - `KINDE_CLIENT_SECRET` - Your application's client secret from Kinde
-- `KINDE_REDIRECT_URI` - The callback URL where Kinde will redirect after authentication
-- `KINDE_HOST` - Your Kinde domain (e.g., `https://yourdomain.kinde.com`)
-- `KINDE_ISSUER_URL` - Your Kinde issuer URL (typically same as KINDE_HOST)
-- `GRANT_TYPE` - The OAuth grant type to use (e.g., `AUTHORIZATION_CODE_WITH_PKCE`)
+- `KINDE_REDIRECT_URI` - The callback URL where Kinde redirects after authentication, for example `http://localhost:5000/callback`
+- `KINDE_HOST` - Your Kinde domain, including the scheme (for example, `https://yourdomain.kinde.com`)
 
 ### Optional variables
 
 - `KINDE_AUDIENCE` - The intended recipient of the access token (for API access)
-- `KINDE_CALLBACK_URL` - Alternative name for KINDE_REDIRECT_URI
-- `LOGOUT_REDIRECT_URL` - Where users are redirected after logout
-- `SITE_HOST` - Your application's host (default: `127.0.0.1`)
-- `SITE_PORT` - Your application's port (default: `5000`)
-- `SITE_URL` - Your application's base URL
-- `CODE_VERIFIER` - Required for PKCE flow (auto-generated if not provided)
+- `KINDE_POST_LOGOUT_REDIRECT_URI` - Where users are redirected after logout. If it isn't set, the SDK uses `KINDE_REDIRECT_URI`. Add the URL to **Allowed logout redirect URLs** in Kinde.
 
-### Session management variables (core SDK features)
+### Flask session variables
 
-- `SECRET_KEY` - Used for session management and token security
-- `SESSION_TYPE` - Session storage type (e.g., `filesystem`)
-- `SESSION_PERMANENT` - Whether sessions are permanent (default: `False`)
+The SDK configures server-side Flask sessions from these:
 
-### Application configuration
+- `SECRET_KEY` - Signs the session cookie. If it isn't set, the SDK generates a random key at startup, so sessions don't survive a restart and aren't shared between worker processes. Always set it in production.
+- `SESSION_TYPE` - Flask-Session storage type (default: `filesystem`)
+- `SESSION_FILE_DIR` - Directory for `filesystem` sessions. If it isn't set, the SDK creates a temporary directory.
 
-- `TEMPLATES_AUTO_RELOAD` - Whether to auto-reload templates (default: `True`)
+For FastAPI, the SDK doesn't read session variables. Configure the session middleware you add. The samples on this page pass it `SECRET_KEY`.
 
 ### Management API variables
 
@@ -1510,16 +1425,10 @@ KINDE_CLIENT_ID=your_client_id
 KINDE_CLIENT_SECRET=your_client_secret
 KINDE_REDIRECT_URI=http://localhost:5000/callback
 KINDE_HOST=https://yourdomain.kinde.com
-KINDE_ISSUER_URL=https://yourdomain.kinde.com
-GRANT_TYPE=AUTHORIZATION_CODE_WITH_PKCE
-SITE_HOST=localhost
-SITE_PORT=5000
-SITE_URL=http://localhost:5000
-LOGOUT_REDIRECT_URL=http://localhost:5000
+KINDE_POST_LOGOUT_REDIRECT_URI=http://localhost:5000
 SECRET_KEY=your_secret_key
 SESSION_TYPE=filesystem
-SESSION_PERMANENT=False
-TEMPLATES_AUTO_RELOAD=True
+SESSION_FILE_DIR=./flask_session
 
 # Management API (separate M2M application)
 KINDE_DOMAIN=yourdomain.kinde.com
@@ -1613,8 +1522,9 @@ from kinde_sdk.management.exceptions import (
 
 **Pattern 1: Authentication check (FastAPI)**
 
-Authentication state is read synchronously and does not raise — `is_authenticated()`
-returns a bool. `get_user_info()` makes a blocking HTTP request, so offload it when the route is async:
+`is_authenticated()` returns a bool and doesn't raise. It can refresh an expired access
+token, though, and `get_user_info()` calls Kinde. Both make blocking HTTP requests, so offload
+them when the route is async:
 
 ```python
 import asyncio
@@ -1626,7 +1536,7 @@ oauth = OAuth(framework="fastapi", app=app)
 
 @app.get("/protected")
 async def protected_route():
-    if not oauth.is_authenticated():
+    if not await asyncio.to_thread(oauth.is_authenticated):
         raise HTTPException(status_code=401, detail="Not authenticated")
     return await asyncio.to_thread(oauth.get_user_info)
 ```
@@ -1728,12 +1638,13 @@ async def require_permission(permission_key: str):
 ### Example: Complete error handling setup
 
 ```python
+import asyncio
+import logging
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
 from kinde_sdk.auth.oauth import OAuth
 from kinde_sdk.auth import permissions
 from kinde_sdk.management.exceptions import ApiException
-import logging
 
 app = FastAPI()
 oauth = OAuth(framework="fastapi", app=app)
@@ -1750,8 +1661,8 @@ async def management_exception_handler(request: Request, exc: ApiException):
 
 @app.get("/api/protected")
 async def protected_endpoint():
-    # Authentication is read synchronously and does not raise
-    if not oauth.is_authenticated():
+    # is_authenticated() doesn't raise, but it can refresh the token over HTTP
+    if not await asyncio.to_thread(oauth.is_authenticated):
         raise HTTPException(status_code=401, detail="Not authenticated")
 
     result = await permissions.get_permission("read:data")
