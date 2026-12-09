@@ -124,6 +124,10 @@ export default defineConfig({
       "/mcp-servers/mcp-connections/",
     "/mcp-server/operations-and-scopes/":
       "/mcp-servers/management-mcp-server/capabilities/",
+    "/mcp-servers/operations-and-scopes/":
+      "/mcp-servers/management-mcp-server/capabilities/",
+    "/mcp-servers/manage-kinde-account-with-ai-agents/":
+      "/mcp-servers/management-mcp-server/environment-api-key/",
     "/mcp-servers/about-kinde-mcp-servers/":
       "/mcp-servers/",
     // Authenticate section subfolder redirects
