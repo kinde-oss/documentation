@@ -1,7 +1,7 @@
 ---
 page_id: 43046661-667e-4c5d-b9bc-a6789e7a96af
 title: AI agents and MCP apps
-description: "Overview of the AI agents and MCP application type in Kinde, which lets AI agents sign your users in and connect to an MCP server or API that you host"
+description: "Set up an AI agents and MCP application in Kinde so AI agents can sign your users in and connect to an MCP server or API that you host"
 sidebar:
   label: AI agents and MCP apps
 tableOfContents:
@@ -16,43 +16,129 @@ languages: []
 audience:
   - developers
   - admins
-complexity: beginner
+complexity: intermediate
 keywords:
   - AI agents and MCP
   - AI agent authentication
   - MCP server authentication
   - resource URL
   - trusted agent hosts
-updated: 2026-12-02
+  - protected resource metadata
+  - CIMD
+updated: 2026-12-09
 featured: false
 deprecated: false
-ai_summary: "Overview of the AI agents and MCP application type in Kinde, for an MCP server or other API that you host and that AI agents connect to on behalf of your users. Kinde signs users in and issues access tokens for your server's Resource URL. Explains how this option differs from MCP connections, where Kinde hosts the MCP endpoint, and from the Kinde Management MCP server, which manages your Kinde account. Lists what you can do with it: sign users in for agents, connect your own server through its Resource URL, let agents from Claude and ChatGPT connect without setup, and add trusted agent hosts for your own agents. Points to the related guides in the AI apps and MCP servers section."
+ai_summary: "Guide to setting up an AI agents and MCP application in Kinde for an MCP server or API that you host. Covers creating the application, setting the Resource URL, configuring protected resource metadata with the scoped issuer, validating tokens against your main issuer, adding trusted agent hosts, plan limits, and known issues."
 ---
 
-Use an AI agents and MCP application for an MCP server, or any other API, that you host. AI agents connect to your server on behalf of your users. Kinde signs your users in and issues the access tokens that agents send to your server's **Resource URL**.
+Use an **AI agents and MCP** application for an MCP server, or any other API, that you host. AI agents connect to your server on behalf of your users. Kinde signs your users in and issues the access tokens that agents send to your server's **Resource URL**.
 
 Unlike a machine-to-machine (M2M) application, the token represents a signed-in user, so your server knows which user the agent is acting for.
 
 ## How it differs from the other options
 
-- **MCP connections** have Kinde host the MCP endpoint and call your API for you, using an OpenAPI spec. See [Add a new MCP connection](/mcp-servers/add-mcp-connection/).
-- **The Kinde Management MCP server** lets AI assistants work with your Kinde account. See [Set up with an API key (Legacy)](/mcp-servers/management-mcp-server/api-key/).
+- **MCP connections** have Kinde host the MCP endpoint and call your API for you, using an OpenAPI spec. See [Add a new MCP connection](/mcp-servers/mcp-connections/).
+- **The Kinde Management MCP server** lets AI assistants work with your Kinde account. See [Create an Environment API key](/mcp-servers/management-mcp-server/environment-api-key/) or [Enable AI agent sign-in](/mcp-servers/management-mcp-server/enable-agent-sign-in/).
 
 Choose an AI agents and MCP application when you run the MCP server or API yourself.
 
-## What you can do
+## Quickstart
 
-- **Sign in your users for agents.** Agents send users to Kinde to sign in. Your server receives an access token for that user.
-- **Connect your own server.** Each application has a Resource URL that agents connect to.
-- **Connect agents without setup.** Agents from Claude and ChatGPT, and agents running on a user's own machine, can connect to your application without extra configuration.
-- **Add your own agent hosts.** If you build an agent and host it on your own domain, you can add that domain as a trusted agent host. This is available on plans that include the feature.
+### 1. Create the application
 
-## Find it in the dashboard
+1. Go to **Settings > Environment > Applications** and select the **Customer identity** tab.
+2. Select **Add application**.
+3. Enter a name for the application.
+4. Select **AI agents and MCP**.
+5. Select **Save**.
 
-Go to **Settings > Environment > Applications** and select the **Customer identity** tab. AI agents and MCP applications are created there with the other customer identity applications.
+### 2. Set the Resource URL
 
-## Next steps
+1. Select the **Details** tab on your AI agents and MCP application.
+2. In the **AI agents and MCP** section, enter your MCP server URL in **Resource URL**.
+3. Select **Save**.
 
-- [Add a new MCP connection](/mcp-servers/add-mcp-connection/): expose your registered APIs as MCP tools that Kinde hosts
-- [Set up with an API key (Legacy)](/mcp-servers/management-mcp-server/api-key/): set up the Kinde Management MCP server with an Environment API key
-- [Enable AI agent sign-in](/mcp-servers/management-mcp-server/enable-agent-sign-in/): let people connect to the Management MCP server with their own Kinde account
+Kinde includes this URL in the `aud` claim of the access tokens it issues, so your server can check that a token was issued for it.
+
+### 3. Point your protected resource metadata at Kinde
+
+1. Go to the **Details > App keys** section and find your `domain` (or custom domain) and `Client ID` to build the issuer and metadata URLs:
+    - **Issuer**: `https://account.example.com/oauth2/agents/<app_client_id>`
+    - **Metadata**: `https://account.example.com/.well-known/oauth-authorization-server/oauth2/agents/<app_client_id>`
+
+    Each application gets its own issuer under a scoped path on your custom domain.
+
+2. Replace `https://account.example.com` with your custom domain, and replace `<app_client_id>` with the `Client ID` from the **App keys** section. You can also go to the **Quick start** tab to find these complete URLs under the code samples.
+3. Set `authorization_servers` in your MCP server's protected resource metadata to the issuer:
+
+```json
+{
+  "resource": "https://mcp.example.com/mcp",
+  "authorization_servers": [
+    "https://account.example.com/oauth2/agents/<app_client_id>"
+  ]
+}
+```
+
+Claude and ChatGPT identify themselves with Client ID Metadata Documents (CIMD), so you don't need to register them or add their callback URLs by hand.
+
+### 4. Validate tokens against your main issuer
+
+Tokens are still issued with `iss` set to `https://account.example.com` (your custom domain) and signed with your usual keys. When your server validates a token:
+
+- Check `iss` against `https://account.example.com`, **not** the scoped issuer. The two values are different on purpose—if you check `iss` against the scoped issuer, your server will reject every token.
+- Check `aud` against your **Resource URL**.
+
+## Add trusted agent hosts
+
+<Aside type="upgrade">
+
+Trusted agent hosts are available on the Kinde Plus plan or higher. See [pricing](https://kinde.com/pricing/) for details.
+
+</Aside>
+
+Agents from Claude and ChatGPT, and agents running on a user's own machine, can connect to your application without any setup. If you build your own agent and host it on your own domain, add that domain under **Trusted agent hosts** so Kinde accepts it.
+
+1. Select **View details** on your AI agents and MCP application.
+2. In **Trusted agent hosts**, enter each domain on a new line, for example `agent.example.com`. You can add up to 10 hosts.
+3. Select **Save**.
+
+Rules for trusted agent hosts:
+- Enter a bare domain name only, without a scheme, port, path, or wildcard.
+- IP addresses and private or reserved names (such as ones ending in `.local`, `.internal`, or `.test`) aren't accepted.
+
+<Aside type="warning">
+
+Only add domains you fully control. Don't add shared hosting domains, such as a pages or CDN domain, because someone else can host an agent there.
+
+</Aside>
+
+## AI agent app plan limits
+
+The number of AI agents and MCP applications you can have depends on your Kinde plan. See [Kinde pricing](https://kinde.com/pricing/) for the limit on each plan.
+
+- The limit applies to your whole business. Applications in every environment (such as production and staging) count toward it.
+- If your plan has a limit, the **AI agents and MCP** option in the application type list shows how many you have in use (for example, `1 of 1 in use on your plan`).
+- If you create applications with the Kinde Management API, a request over the limit returns a `400` error with the code `PLAN_LIMIT_REACHED`.
+- The limit is checked only when you add an application. If you move to a plan with a lower limit, your existing applications keep working, but you can't add another until you're under the new limit.
+
+### What happens when you downgrade
+
+If you move to a plan without trusted agent hosts, the hosts you listed stay on the application but stop working. Agents on those domains are refused, along with new agent registrations and callbacks on those domains.
+
+You can still remove the hosts and save the rest of the application's settings. If you upgrade again, the hosts work again once the plan change applies.
+
+## Known issues
+
+- ChatGPT requests the `openid` scope, which the agent authorization endpoint currently rejects. If ChatGPT fails to connect, remove `openid` from the OIDC scopes under **Advanced OAuth settings** in the ChatGPT connector. Claude connects without any changes.
+
+<Aside>
+
+This feature is in beta. If anything doesn't work as expected during setup, [contact Kinde support](https://kinde.com/support) and let us know.
+
+</Aside>
+
+## See also
+
+- [Add a new MCP connection](/mcp-servers/mcp-connections/): expose your registered APIs as MCP tools that Kinde hosts
+- [Enable AI agent sign-in](/mcp-servers/management-mcp-server/enable-agent-sign-in/) or [Create an Environment API key](/mcp-servers/management-mcp-server/environment-api-key/) to use the Kinde Management API using AI assistants
