@@ -89,6 +89,9 @@ export function extractCompleteDocs() {
         fileName: fileName,
         title: frontmatter.title || '',
         description: frontmatter.description || '',
+        updated: frontmatter.updated instanceof Date
+          ? frontmatter.updated.toISOString().split('T')[0]
+          : frontmatter.updated || '',
         keywords: keywords,
         topics: topics,
         content: cleanContent(content)
@@ -157,7 +160,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (result.description) {
       completeContent += `> ${result.description}\n\n`;
     }
-    
+
+    if (result.updated) {
+      completeContent += `Last updated: ${result.updated}\n\n`;
+    }
+
     // Add keywords and topics if available
     if (result.keywords || result.topics) {
       let metadata = '';
@@ -179,8 +186,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
   }
   
-  // Write to file
-  fs.writeFileSync('public/llms-full.txt', completeContent);
-  console.log('Complete documentation created: public/llms-full.txt');
+  // Write to build output (dist/) so the file is included in the deployed site.
+  // Writing to public/ would be too late—Astro copies public/ during build, before postbuild runs.
+  const outDir = 'dist';
+  const outPath = path.join(outDir, 'llms-full.txt');
+  fs.writeFileSync(outPath, completeContent);
+  console.log('Complete documentation created: ' + outPath);
   console.log(`Processed ${results.length} files`);
 }

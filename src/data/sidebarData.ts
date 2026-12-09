@@ -9,7 +9,11 @@ const sidebarData = [
     collapsed: true,
     cardLink: "/get-started/guides/first-things-first/",
     items: [
-      {label: "Guides", autogenerate: {directory: "get-started/guides"}, collapsed: false},
+      {
+        label: "Guides",
+        autogenerate: {directory: "get-started/guides"},
+        collapsed: false
+      },
       {
         label: "Learn about Kinde",
         autogenerate: {directory: "get-started/learn-about-kinde"},
@@ -45,7 +49,11 @@ const sidebarData = [
         autogenerate: {directory: "build/set-up-options"},
         collapsed: false
       },
-      {label: "Self-service portal", autogenerate: {directory: "build/self-service-portal"}, collapsed: false},
+      {
+        label: "Self-service portal",
+        autogenerate: {directory: "build/self-service-portal"},
+        collapsed: false
+      },
       {label: "Environments", autogenerate: {directory: "build/environments"}, collapsed: false},
       {label: "Applications", autogenerate: {directory: "build/applications"}, collapsed: false},
       {label: "Organizations", autogenerate: {directory: "build/organizations"}, collapsed: false},
@@ -62,11 +70,6 @@ const sidebarData = [
     cardLink: "/developer-tools/about/our-sdks/",
     items: [
       {label: "Overview", autogenerate: {directory: "developer-tools/about"}, collapsed: false},
-      {
-        label: "Special guides",
-        autogenerate: {directory: "developer-tools/guides"},
-        collapsed: false
-      },
       {
         label: "Front end SDKs",
         autogenerate: {directory: "developer-tools/sdks/frontend"},
@@ -92,6 +95,11 @@ const sidebarData = [
         autogenerate: {directory: "developer-tools/account-api"},
         collapsed: false
       },
+      {
+        label: "Special guides",
+        autogenerate: {directory: "developer-tools/guides"},
+        collapsed: false
+      }
     ]
   },
   {
@@ -101,7 +109,11 @@ const sidebarData = [
     collapsed: true,
     cardLink: "/manage-your-apis/about-api-keys/",
     items: [
-      {label: "Register and manage your APIs", autogenerate: {directory: "developer-tools/your-apis"}, collapsed: false},
+      {
+        label: "Register and manage your APIs",
+        autogenerate: {directory: "developer-tools/your-apis"},
+        collapsed: false
+      },
       {
         label: "About API keys",
         autogenerate: {directory: "manage-your-apis/about-api-keys/"},
@@ -112,8 +124,20 @@ const sidebarData = [
         autogenerate: {directory: "manage-your-apis/add-manage-api-keys/"},
         collapsed: false
       },
-      {label: "Test and troubleshoot", autogenerate: {directory: "manage-your-apis/troubleshoot-api-keys/"}, collapsed: false}
+      {
+        label: "Test and troubleshoot",
+        autogenerate: {directory: "manage-your-apis/troubleshoot-api-keys/"},
+        collapsed: false
+      }
     ]
+  },
+  {
+    label: "MCP Servers",
+    description: "Expose your APIs to AI agents, or manage Kinde with the Model Context Protocol",
+    icon: "mcp",
+    collapsed: true,
+    cardLink: "/mcp-servers/",
+    autogenerate: {directory: "mcp-servers"}
   },
   {
     label: "Auth and access",
@@ -153,6 +177,11 @@ const sidebarData = [
         collapsed: false
       },
       {
+        label: "Self-serve SSO",
+        autogenerate: {directory: "authenticate/self-serve-sso/"},
+        collapsed: false
+      },
+      {
         label: "Multi-factor auth",
         autogenerate: {directory: "authenticate/multi-factor-auth"},
         collapsed: false
@@ -166,6 +195,42 @@ const sidebarData = [
         label: "Device authorization flow",
         autogenerate: {directory: "authenticate/device-authorization-flow"},
         collapsed: false
+      }
+    ]
+  },
+  {
+    label: "Workforce identity",
+    description:
+      "Use Kinde as a SAML identity provider so your team can sign in to third-party tools",
+    icon: "workforce-identity",
+    collapsed: true,
+    cardLink: "/workforce-identity/",
+    autogenerate: {directory: "workforce-identity"}
+  },
+  {
+    label: "Testing",
+    description:
+      "Test your application's authentication flows, passwordless flows, and backend APIs",
+    icon: "build",
+    cardLink: "/testing/",
+    collapsed: true,
+    items: [
+      {label: "Overview", link: "/testing/"},
+      {label: "Setup test user and environment", link: "/testing/setup-test-user-environment/"},
+      {label: "Testing authentication flows", link: "/testing/testing-authentication-flows/"},
+      {label: "Testing passwordless flows", link: "/testing/testing-passwordless-flows/"},
+      {label: "Testing authenticated features", link: "/testing/testing-authenticated-features/"},
+      {label: "Testing backend APIs", link: "/testing/testing-backend-apis/"},
+      {label: "Test backend APIs with Jest", link: "/testing/test-backend-apis-jest/"},
+      {
+        label: "Cypress",
+        autogenerate: {directory: "testing/cypress"},
+        collapsed: true
+      },
+      {
+        label: "Playwright",
+        autogenerate: {directory: "testing/playwright"},
+        collapsed: true
       }
     ]
   },
@@ -218,7 +283,7 @@ const sidebarData = [
     description: "Integrate your brand, and update content for pages and screens",
     icon: "brand",
     collapsed: true,
-    cardLink: "/design/brand/apply-branding-for-an-organization/",
+    cardLink: "/design/brand/global-brand-defaults/",
     items: [
       {label: "Brand", autogenerate: {directory: "design/brand"}, collapsed: false},
       {label: "Page layout", autogenerate: {directory: "design/pages"}, collapsed: false},

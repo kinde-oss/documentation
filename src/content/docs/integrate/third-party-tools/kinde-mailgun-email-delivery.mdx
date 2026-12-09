@@ -1,0 +1,254 @@
+---
+page_id: 55350C9F-88FA-4996-B648-A4B5C11C8FFF
+title: Kinde and Mailgun for custom SMTP
+description: "Send Kinde auth emails through Mailgun SMTP, then trigger your own welcome emails with the Mailgun API from user.created webhooks."
+sidebar:
+  order: 13
+  label: Mailgun (SMTP)
+tableOfContents:
+  maxHeadingLevel: 3
+relatedArticles:
+  - 0222489b-3478-48a7-a5c9-c99c6044f0e9
+  - c4182a6d-64ca-4c82-ba33-e5fc5d8b8cad
+  - 90134c89-16e4-4981-b988-b0cb4f1722c5
+  - 0979c63d-fc54-461d-9a83-a81bea7353f6
+  - 5d958ce9-27ee-420a-9e20-09a2ed7fb179
+  - 9ab800a9-608c-421c-87fb-ba9438c7491f
+topics:
+  - integrate
+  - third-party-tools
+  - email-delivery
+  - webhooks
+sdk:
+  - javascript
+languages:
+  - javascript
+  - json
+audience:
+  - developers
+  - admins
+complexity: intermediate
+keywords:
+  - mailgun smtp
+  - mailgun api
+  - custom smtp
+  - welcome email
+  - user.created webhook
+  - webhook validation
+  - email deliverability
+  - email sender
+updated: 2026-12-02
+featured: false
+deprecated: false
+ai_summary: "Guide to configuring Kinde with Mailgun as a custom SMTP provider for sign-up, sign-in, one-time passcode (OTP), and password reset emails, and to sending your own welcome emails with the Mailgun API when a user is created. Covers verifying a sending domain in Mailgun, copying the SMTP hostname, port, username, and password, and entering them in Kinde under Settings > Environment > Messaging > Email Sender. Explains creating a Kinde webhook for the user.created event, validating the webhook JWT with the @kinde-oss/webhook package in a JavaScript backend, and sending email with the mailgun.js and form-data packages. Also covers testing the webhook, using the source field (admin, api, or user), webhook troubleshooting, and email deliverability tips. Intended for developers and admins."
+---
+
+You can configure Kinde to send sign-up, sign-in, one-time passcode (OTP), and password reset emails through Mailgun. Users receive these emails from your business’s email address. Each email also appears in the Mailgun dashboard with its delivery status.
+
+See [Custom email sender (SMTP)](/get-started/connect/customize-email-sender/) for which emails still come from Kinde, and for alerts, editing, and resetting the sender.
+
+To send your own template after a user is created, see [Send additional emails with the Mailgun API](#send-additional-emails-with-the-mailgun-api).
+
+## What you need
+
+- A [Kinde](https://kinde.com/) account (Sign up for free)
+- A [Mailgun](https://www.mailgun.com/) account
+
+## Mailgun configuration
+
+Mailgun SMTP credentials belong to a verified domain. Add and verify the domain before you copy them.
+
+1. Sign in to your [Mailgun dashboard](https://app.mailgun.com/).
+2. Go to **Sending** > **Domains** and add your domain. See Mailgun's [domain verification guide](https://documentation.mailgun.com/docs/mailgun/user-manual/domains/domains-verify) for verifying your domain.
+3. Go to **Sending** > **Domain Settings**, select your verified domain, then open the **SMTP Credentials** tab.
+4. Note your SMTP credentials:
+   - **SMTP hostname** - `smtp.mailgun.org` for domains created in Mailgun's US region, or `smtp.eu.mailgun.org` for domains created in Mailgun's EU region
+   - **Port** - `587` for TLS or `465` for SSL
+   - **SMTP username** - typically `postmaster@` followed by your sending domain, for example `postmaster@mg.yourdomain.com`, or your custom SMTP username
+   - **SMTP password** - your Mailgun SMTP password
+
+See Mailgun's [Send via SMTP](https://documentation.mailgun.com/docs/mailgun/user-manual/sending-messages/send-smtp) for more details.
+
+## Configure Kinde email sender
+
+1. In Kinde, go to **Settings > Environment > Messaging > Email Sender**.
+2. Enter a **Sender name**. This is usually your business name, but might be a specific person.
+3. In **Send emails using**, select **Custom SMTP server**. The **SMTP settings** section opens.
+
+   ![Email Sender page with Custom SMTP server selected in the Send emails using dropdown](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/a2e14170-88ff-4c09-b384-a814c5794a00/socialsharingimage)
+
+4. Enter the **Sender email**. This is the address your users will receive emails from and should be on one of the verified domains in your Mailgun account, for example `noreply@yourdomain.com`.
+5. Enter the SMTP details of your email provider:
+   - Server address - the SMTP hostname you copied from Mailgun. Domains created in the US region use `smtp.mailgun.org`. Domains created in the EU region use `smtp.eu.mailgun.org`
+   - Port - `587` (for TLS) or `465` (for SSL)
+   - Username - Your Mailgun SMTP username (typically `postmaster@` followed by your sending domain, for example `postmaster@mg.yourdomain.com`)
+   - Password - Your Mailgun SMTP password
+
+   ![SMTP settings fields on the Kinde Email Sender page](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/263a1128-00ee-4e17-6f23-e019b282aa00/socialsharingimage)
+
+6. Select **Send test email**. This sends a test email to the email address you are signed in with.
+7. If the test is successful, select **Save**.
+8. If the test is not successful, check the SMTP details (step 5) and try sending a test email again. If this does not work, see the troubleshooting section below.
+
+## Troubleshooting
+
+If sending a test email fails:
+
+- Verify network connectivity to your SMTP hostname (`smtp.mailgun.org` for domains created in Mailgun's US region, `smtp.eu.mailgun.org` for domains created in Mailgun's EU region).
+- Confirm the port, username, and password are correct.
+- Confirm the sender email is on a domain verified in Mailgun.
+- Confirm the SMTP username format, typically `postmaster@` followed by your sending domain, for example `postmaster@mg.yourdomain.com`.
+- Review error messages in the Mailgun dashboard.
+
+For more details, see Mailgun's [Send via SMTP](https://documentation.mailgun.com/docs/mailgun/user-manual/sending-messages/send-smtp).
+
+## Send additional emails with the Mailgun API
+
+This does not change the Kinde email sender. Use it when you want your own template after a user is created. The `user.created` event does not fire for imported users, so this workflow does not send them emails. To sync users into a marketing tool, see [Automate email marketing with Loops (via Zapier)](/integrate/third-party-tools/kinde-loops/).
+
+### Set up a webhook in Kinde
+
+1. Sign in to your Kinde dashboard and go to **Settings**
+2. Select **Webhooks** from the settings area and select the **Add webhook** button to create a new webhook for your app
+3. Add the name and optional description of your webhook
+4. Enter your application's public webhook endpoint URL (e.g., `https://yourwebsite.com/api/mailgun`)
+5. From the **Events** section, select the **Add Events** link. This will open a dialog box to select the event types you will subscribe to
+6. Select **user.created** from the events list and select **Save** to continue
+
+   ![user.created webhook in Kinde](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/b5182d5e-07a9-429f-7fb2-740231138300/socialsharingimage)
+
+7. Select **Save** to save the webhook
+
+### Webhook payload example
+
+When a user is created, Kinde sends a webhook payload (as a JWT token) that contains:
+
+```json
+{
+  "type": "user.created",
+  "data": {
+    "user": {
+      "email": "new.user@example.com",
+      "first_name": "John",
+      "last_name": "Doe",
+      "id": "kp_1234567890"
+    }
+  },
+  "source": "admin"
+}
+```
+
+### Get your Mailgun API key
+
+1. Sign in to your [Mailgun dashboard](https://app.mailgun.com/)
+2. Select **API keys** from the settings area
+3. Select **Create API key** and give the key a name
+4. Select **Create Key**. A new API key is created
+5. Copy the API key value to somewhere you can access it later. You will need this key to send emails from your application
+6. To send email from your own domain name, you have to add your domain and go through the DNS verification process. See Mailgun's [domain verification guide](https://documentation.mailgun.com/docs/mailgun/user-manual/domains/domains-verify) for details
+
+### Validate the webhook in your backend
+
+Use the `@kinde-oss/webhook` package to verify Kinde webhook tokens.
+
+<PackageManagers pkg="@kinde-oss/webhook" />
+
+**JavaScript backend example:**
+
+```javascript
+// your-route.js
+import {decodeWebhook} from "@kinde-oss/webhook";
+
+try {
+  // Get the token from the request
+  const token = await req.text();
+
+  // Validate and decode the webhook token
+  const event = await decodeWebhook(token, {
+    issuerUrl: process.env.KINDE_ISSUER_URL
+  });
+
+  if (event.type === "user.created") {
+    // send welcome email
+  }
+
+  return {status: 200};
+} catch (err) {
+  console.error("Webhook validation error:", err);
+  return {status: 400, error: err.message};
+}
+```
+
+### Send the email via Mailgun API
+
+Use the `mailgun.js` and `form-data` packages to send the email via Mailgun API from your JavaScript backend.
+
+<PackageManagers pkg="mailgun.js form-data" />
+
+Here's how to send a custom email from your endpoint:
+
+```javascript
+// your-route.js
+import Mailgun from "mailgun.js";
+import formData from "form-data";
+
+const mailgun = new Mailgun(formData);
+const mg = mailgun.client({
+  username: "api",
+  key: process.env.MAILGUN_API_KEY || "key-yourkeyhere"
+});
+
+async function sendWelcomeEmail(email) {
+  await mg.messages.create(process.env.MAILGUN_DOMAIN || "mg.yourdomain.com", {
+    from: "Kinde <kinde@yourdomain.com>",
+    to: [email],
+    subject: "Your Sign In Information",
+    text: "To sign in to your account, click here: https://yourwebsite.com/api/auth/login",
+    html: `<h1>Your Sign In Information</h1>
+          <p>To sign in to your account, <a href="https://yourwebsite.com/api/auth/login">click here</a> and enter your email.</p>
+          <p>Kinde.</p>`
+  });
+}
+```
+
+The `source` field in the webhook payload indicates whether the user was created manually (`admin`), via API (`api`), or by the user themselves (`user`). You can filter by source to trigger different email automation flows.
+
+### Test the webhook
+
+1. Go to your **Kinde dashboard > Users** and select **Add user** to open the new user creation dialog box
+2. Enter the user's details and email. Then select **Save** to add a new user to your organization
+
+Adding a user will trigger the webhook to send a POST request to your application. Once your application verifies the request, it will send a new email with the sign-in information to the newly created user.
+
+    ![Test email from Kinde](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/6a56ce02-1c47-4006-c3e0-1dfc748dab00/socialsharingimage)
+
+The user will receive an email in their inbox from your application, with the email template from your code. By adding the sign-in link to the email, you can direct the user to go to your app's sign-in page to complete the process.
+
+Similarly, if you add users using the Kinde API, you can filter the event source "**api**" to trigger another email automation flow.
+
+### Best practices for webhook handlers
+
+- **Verify webhook JWT** - Always verify the webhook JWT token using `@kinde-oss/webhook` package before processing to ensure the request is authentic
+- **Respond quickly** - Respond with a 2xx status code quickly after queuing work; use retries and make processing idempotent (e.g., de-duplicate by event ID)
+- **Handle errors gracefully** - If email sending fails, log the error but still respond to Kinde to prevent unnecessary retries
+- **Filter by source** - The `source` field indicates whether the user was created manually (`admin`), via API (`api`), or by the user themselves (`user`). You may want to treat these differently
+
+### Webhook issues
+
+If webhooks aren't triggering emails:
+
+- Verify your webhook endpoint is accessible and responding with 2xx status codes
+- Check that the webhook signature verification is working correctly
+- Ensure your Mailgun API key has the correct permissions
+- Review Mailgun API response logs in your application
+- Test the Mailgun API directly using curl or Postman
+
+### Email deliverability
+
+To improve email deliverability:
+
+- Ensure your domain is properly verified in Mailgun
+- Set up SPF, DKIM, and DMARC records as recommended by Mailgun
+- Use a verified sender email address
+- Monitor your Mailgun dashboard for bounce and complaint rates
+- Start with a small test group before sending to all users
