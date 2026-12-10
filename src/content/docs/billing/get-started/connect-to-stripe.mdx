@@ -32,7 +32,7 @@ keywords:
   - connection status
   - test Stripe account
 ai_summary: "Step-by-step guide to connecting Kinde billing to Stripe and configuring related environment settings. Explains that Kinde creates a new Stripe account for billing and that existing Stripe accounts cannot be connected directly, though business details can be copied during onboarding due to a Stripe third-party integration limitation. Covers testing in a non-production environment with a Stripe test account, starting the connection from Settings Environment Billing, completing Stripe onboarding via Update Stripe information, and interpreting connection statuses Connecting, In progress, and Connected. Describes enabling Collect tax automatically so Kinde turns on Stripe Tax for new subscriptions, with per-plan overrides still available, and notes that tax registrations must be completed in the Stripe Dashboard. Describes Collect billing details on payment step for organization billing, which is off for environments that already had billing and on for new environments, and collects business name, billing address, and optional tax ID for organization customers only. A business name of 64 characters or fewer can replace a new organization’s numbered Organization placeholder. Also covers setting billing policies for cancellations and plan changes, including how unpaid metered usage and unused paid subscription days are handled. Intended for developers, product managers, and business owners setting up Kinde billing payments."
-updated: 2026-12-07
+updated: 2026-12-10
 ---
 
 Kinde’s billing feature comes with a dependency on [Stripe](https://stripe.com), which is a globally known and reliable payments processing platform. A new Stripe account is automatically created for you when you set up billing in Kinde.
@@ -136,5 +136,44 @@ After you have connected to Stripe, you can set policies to control what happens
 
 1. In the **Policies** section, choose the settings.
 2. Select **Save**.
+
+## Billing experience
+
+After Stripe is connected, use the **Billing experience** section on **Settings > Environment > Billing** to control plan selection at sign-up and how unpaid invoices are handled when customers sign in.
+
+1. Go to **Settings > Environment > Billing**.
+2. Configure the options below.
+3. Select **Save**.
+
+### Show the pricing table when customers sign up
+
+When enabled, customers can pick a plan from a live Kinde pricing table during registration. Turn this off if you use your own pricing UI and pass `plan_interest` or assign plans another way. See [Customize the plan sign-up experience](/billing/billing-user-experience/customize-billing-pages/).
+
+### Block sign-in until unpaid invoices are paid
+
+**Default: off.** Existing environments are not backfilled; the setting stays off until you turn it on.
+
+When a customer signs in, Kinde charges **due** unpaid invoices to the card on file when one exists. If the charge fails or there is no card, behaviour depends on this setting:
+
+| Setting | Behaviour |
+| --- | --- |
+| Off (default) | The customer can continue sign-in even if invoices remain unpaid. |
+| On | The customer stays on the **Payment details** screen until due invoices are paid (new card or successful charge). |
+
+An invoice sent by email counts toward blocking only once it is **past its due date**. An invoice billed to a card counts as soon as it is unpaid.
+
+### Unpaid invoices of a cancelled subscription
+
+**Default: Leave them open.**
+
+When Stripe has **ended** a subscription but left invoices unpaid, and the customer signs in to pay for a **new** subscription on the payment step, choose what happens to the old invoices **after** the new subscription is paid:
+
+| Option | Behaviour |
+| --- | --- |
+| **Leave them open** (default) | No change to historical invoices. Same behaviour as before this option existed. |
+| **Collect them** | Charge the old unpaid invoices to the card the customer used on the payment step. The payment page shows the amount as **Unpaid from your previous subscription** before charging. |
+| **Void them** | Void the old invoices in Stripe. This cannot be undone. |
+
+This setting is independent of **Block sign-in until unpaid invoices are paid**.
 
 **Next:** [Step 3 Set default billing currency](/billing/get-started/default-billing-currency/)
