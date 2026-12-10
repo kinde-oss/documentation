@@ -132,12 +132,37 @@ const sidebarData = [
     ]
   },
   {
-    label: "MCP Servers",
-    description: "Expose your APIs to AI agents, or manage Kinde with the Model Context Protocol",
+    label: "AI apps & MCP servers",
+    description:
+      "Run an AI agents and MCP app, expose your APIs to AI agents, or manage Kinde with the Model Context Protocol",
     icon: "mcp",
     collapsed: true,
     cardLink: "/mcp-servers/",
-    autogenerate: {directory: "mcp-servers"}
+    items: [
+      {label: "Overview", link: "/mcp-servers/"},
+      {label: "AI agents and MCP apps", link: "/mcp-servers/ai-agents-and-mcp-apps/"},
+      {
+        label: "MCP connections",
+        autogenerate: {directory: "mcp-servers/mcp-connections"},
+        collapsed: false
+      },
+      {
+        label: "Management MCP server",
+        collapsed: false,
+        items: [
+          {label: "Capabilities", link: "/mcp-servers/management-mcp-server/capabilities/"},
+          {label: "Enable AI agent sign-in", link: "/mcp-servers/management-mcp-server/enable-agent-sign-in/"},
+          {label: "ChatGPT", link: "/mcp-servers/management-mcp-server/chatgpt/"},
+          {label: "Claude", link: "/mcp-servers/management-mcp-server/claude/"},
+          {label: "Grok", link: "/mcp-servers/management-mcp-server/grok/"},
+          {
+            label: "Environment API key",
+            autogenerate: {directory: "mcp-servers/management-mcp-server/environment-api-key"},
+            collapsed: false
+          }
+        ]
+      }
+    ]
   },
   {
     label: "Auth and access",

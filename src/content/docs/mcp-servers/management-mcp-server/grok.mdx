@@ -1,0 +1,153 @@
+---
+page_id: 8c4a1882-5fce-4e3c-87de-9e0190ab31b1
+title: Connect Kinde to Grok
+description: "Add the Kinde Management MCP server to the Grok Bot or the Grok CLI, and manage your Kinde environment from a chat"
+sidebar:
+  order: 4
+  label: Grok
+tableOfContents:
+  maxHeadingLevel: 3
+relatedArticles:
+  - 08e5abe4-5d6d-4639-bffa-8be76327f31b
+  - 1119f226-3b22-4131-b2a6-a568b1dfb011
+  - f3a4b5c6-d7e8-4f9a-b0c1-d2e3f4a5b6c7
+  - fbb561f0-f8fc-4aad-b557-19939cef6b97
+app_context:
+  - m: api_details
+    s: api_keys
+topics:
+  - mcp-servers
+  - developer-tools
+  - kinde-api
+sdk: []
+languages: []
+audience:
+  - developers
+  - admins
+complexity: intermediate
+keywords:
+  - grok
+  - xai
+  - grok cli
+  - grok bot
+  - grok connectors
+  - custom connector
+  - mcp server
+  - environment api key
+updated: 2026-12-09
+featured: false
+deprecated: false
+ai_summary: "Step-by-step guide to adding the Kinde Management MCP server to Grok using the Grok Bot (with Kinde account sign-in) or the Grok CLI (with an Environment API key header). Includes creating an Acme organization from the bot and troubleshooting."
+---
+
+Kinde publishes a remote [MCP](https://modelcontextprotocol.io) server that lets Grok work with your Kinde environment in natural language. Once connected, you can ask Grok to look up users, inspect organizations, review roles and permissions, and make routine changes.
+
+You can connect using the **Grok Bot** (by signing in with your Kinde account) or the **Grok CLI** (with an **Environment API key**).
+
+## What you need
+
+- For **Grok Bot**: **AI agent sign-in (OAuth)** enabled for the environment, with an access level above **No access** for your team role. See [Enable AI agent sign-in](/mcp-servers/management-mcp-server/enable-agent-sign-in/).
+- For **Grok CLI**: an Environment API key enabled for the MCP server. Create one in **Settings > Environment > APIs > Kinde Management API > API keys**, choose its scopes, and copy the value; Kinde shows it only once. See [Create an Environment API key](/mcp-servers/management-mcp-server/environment-api-key/#step-1-create-an-environment-api-key).
+- The [Grok CLI](https://docs.x.ai/build/features/mcp-servers) (if connecting via CLI).
+- Your environment's MCP URL: `https://YOUR_BUSINESS.kinde.com/mcp`. If you use a custom domain, use that domain instead.
+
+
+## Connect to Grok Bot
+
+1. Open [Grok bot](https://grok.com/product/bot) and select the **Connect apps** icon.
+
+    ![Connect apps icon in Grok](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/fe2d6085-b3eb-4b8c-4ece-426820b9fd00/socialsharingimage)
+
+2. Scroll down and select **Add a custom connector**.
+
+    ![Add a custom connector in Grok](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/cd360731-f798-45b9-68d5-2648bbc33a00/socialsharingimage)
+
+3. Enter a name, such as `Kinde`, and the MCP URL `https://YOUR_BUSINESS.kinde.com/mcp`, then select **Add plugin**.
+
+    ![Grok custom connector form for the Kinde MCP URL](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/b77e9ac6-0b5d-449a-199a-b231f810ee00/socialsharingimage)
+
+4. The first time you call the connector, Grok will prompt you to connect to Kinde. When it does, sign in and authorize Kinde with your user.
+
+    ![Kinde connect card in a Grok conversation](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/7c3d4340-fa90-49f9-1048-c151fbe0bb00/socialsharingimage)
+
+5. Run a read-only check, for example "How many users do I have in Kinde?" or "List my organizations."
+
+6. If your access level includes create or update, you can also try a write — for example "Create an organization called Acme". 
+
+    ![Grok confirming the Acme organization was created in Kinde](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/dcdafee3-1fc8-4085-7206-f861a1c11900/socialsharingimage)
+
+    Then confirm it under **Organizations** in Kinde.
+
+    ![Acme organization in the Kinde organizations list](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/22e6db4d-f88f-4487-8ca8-da90d56e9400/socialsharingimage)
+
+## Connect to Grok CLI
+
+Add the server with the key as a header. Read the key into an environment variable without putting the secret in the command text (so it is less likely to land in shell history):
+
+```bash
+read -s KINDE_API_KEY
+export KINDE_API_KEY
+grok mcp add --transport http kinde https://YOUR_BUSINESS.kinde.com/mcp \
+  --header "Authorization: Bearer ${KINDE_API_KEY}"
+```
+
+Paste the key when `read` waits, then press Enter. `read -s` hides the input.
+
+Check the connection:
+
+```bash
+grok mcp doctor kinde
+```
+
+The equivalent entry in `config.toml` is:
+
+```toml
+[mcp_servers.kinde]
+url = "https://YOUR_BUSINESS.kinde.com/mcp"
+headers = { "Authorization" = "Bearer YOUR_API_KEY" }
+```
+
+Run `grok mcp list` to see the server, and `grok mcp remove kinde` to remove it.
+
+## Use the connector
+
+Ask in plain language, for example:
+
+- "How many users are in the _Acme_ organization?"
+- "List every user who has the _admin_ role and which organizations they hold it in."
+- "Create a new role called _Support Agent_."
+
+Grok only sees the tools your key's scopes cover (or your team role's access level after Bot sign-in). Read-only tools typically run without asking. Tools that create, change or delete data are annotated so Grok should ask you to confirm — on Grok Bot, approval can also follow Auto Review / **Ask first** rules, so a write is not guaranteed to prompt every time.
+
+### Signing in with your Kinde account
+
+[AI agent sign-in](/mcp-servers/management-mcp-server/enable-agent-sign-in/) lets Claude, ChatGPT, and the Grok Bot connect without a key by signing in with a Kinde account. If you prefer to use an Environment API key, connect with the Grok CLI instead.
+
+### Troubleshooting FAQs
+
+<details>
+<summary>No tools appear after connecting</summary>
+
+The key is missing scopes, isn't enabled for the MCP server, or the Environment API keys feature isn't enabled. Add the scopes and reconnect.
+
+</details>
+
+<details>
+<summary>"Authentication required" or the connection is rejected</summary>
+
+Check that the key is active, that it is the environment key created for the MCP server (it starts with `k_live_`), that the header value starts with `Bearer ` followed by a space, and that the MCP URL belongs to the environment the key was created in.
+
+</details>
+
+### Security best practices
+
+- Scope the key tightly. Prefer read-only scopes unless Grok genuinely needs to make changes.
+- Use a dedicated key for Grok so you can revoke it without affecting other integrations, and rotate or revoke it from **Settings > Environment > APIs > Kinde Management API > API keys** if it is exposed.
+- Keep the key out of prompts and chat history. Put it in the connector configuration or an environment variable only.
+- Review every write action before approving it.
+
+## Next steps
+
+- [Create an Environment API key](/mcp-servers/management-mcp-server/environment-api-key/) — more on Environment API keys and scopes
+- [Kinde Management MCP server capabilities](/mcp-servers/management-mcp-server/capabilities/)
+- [MCP servers](https://docs.x.ai/build/features/mcp-servers) in xAI's documentation

@@ -1,0 +1,104 @@
+---
+page_id: f3a4b5c6-d7e8-4f9a-b0c1-d2e3f4a5b6c7
+title: Kinde Management MCP server capabilities
+description: "Reference for what the Kinde Management MCP server covers: one tool per Management API operation across users, organizations, roles, permissions, applications and configuration, what each sign-in access level and API key scope unlocks, and which secrets are redacted"
+sidebar:
+  order: 0
+  label: Capabilities
+tableOfContents:
+  maxHeadingLevel: 3
+relatedArticles:
+  - 2219e226-2b23-5132-a2a7-c578b1cfb0c1
+  - 1119f226-3b22-4131-b2a6-a568b1dfb011
+  - 08e5abe4-5d6d-4639-bffa-8be76327f31b
+  - 50284476-2442-414c-af20-01ed3ef4ca4e
+app_context: []
+topics:
+  - mcp-servers
+  - developer-tools
+  - kinde-api
+sdk: []
+languages: []
+audience:
+  - developers
+  - admins
+complexity: intermediate
+keywords:
+  - mcp server
+  - model context protocol
+  - kinde management api
+  - operations
+  - scopes
+  - api scopes
+  - access levels
+  - oauth sign-in
+  - read users
+  - create roles
+  - create permissions
+  - user management
+  - organization management
+  - roles permissions
+  - feature flags
+  - environment variables
+  - custom properties
+  - subscribers
+  - api integration
+  - ai clients
+  - claude
+  - chatgpt
+  - grok
+  - cursor
+  - vs code
+  - ide integration
+  - environment api key
+  - natural language
+  - api access
+updated: 2026-11-10
+featured: false
+deprecated: false
+ai_summary: Reference for the Kinde Management MCP server's coverage of the Management API. The server exposes one tool per operation, covering create, read, update and delete across users, organizations, roles and permissions, applications and APIs, authentication, feature flags and properties, access and provisioning, and environment and business settings. Explains that an Environment API key's scopes, or a signed-in person's team role access level (No access, Read only, Read and write, Full access), decide which tools appear, that credential-minting tools are Full access only, which operations are intentionally not exposed, and which secret fields are redacted from tool results.
+---
+
+The Kinde Management MCP server exposes the [Kinde Management API](/kinde-apis/management/) as tools, one per operation, covering create, read, update and delete wherever the API supports them. What an assistant can actually use depends on how it connected:
+
+- With **[AI agent sign-in](/mcp-servers/management-mcp-server/enable-agent-sign-in/)**, the agent sees the tools covered by the access level set for the person's team role.
+- With an **Environment API key**, the agent sees the tools covered by the scopes on the key.
+
+Each tool is annotated so AI agents can treat it correctly: read-only tools typically run without asking, and tools that create, change or delete data are annotated so the agent should ask for confirmation first. Whether you see a prompt depends on the agent.
+
+## What the server covers
+
+| Area                        | What you can manage                                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Users                       | List, get, create, update and delete users; identities, properties, feature flag overrides, password, sessions and MFA                                                  |
+| Organizations               | List, get, create and update organizations; membership, user roles and permissions, properties, feature flag overrides, connections, MFA, passkeys, logo and handle    |
+| Roles and permissions       | Full create, read, update and delete for roles and permissions; role permissions and system permissions                                                                |
+| Applications and APIs       | Application create, read, update and delete, plus connections, access roles, properties and token settings; APIs, API scopes, and API-to-application scope grants      |
+| Authentication              | Connections (SSO and social), callback and logout URLs, passkey and MFA policy                                                                                         |
+| Feature flags and properties | Feature flag create, read, update and delete; custom properties and categories                                                                                        |
+| Access and provisioning     | API keys (create, rotate, revoke, verify), organization invites, SCIM directories                                                                                       |
+| Environment and business    | Environment settings and variables, subscribers, webhooks, events, business profile, and reference data such as industries and time zones                              |
+
+A few operations are intentionally not exposed: deleting an organization, most billing operations, and rotating a SCIM directory's secret.
+
+## Secrets are redacted
+
+Whichever way an assistant connects, credentials never reach it. These fields are replaced with `[redacted]` in every tool result: an application's `client_secret`, a connected app's `access_token`, a SCIM directory's `secret_token`, and the `key` value of a newly created or rotated API key. The rest of the response is unchanged. If you need a usable secret, create or rotate the credential in the Kinde dashboard instead. API key values are shown only once when you create or rotate the key; a value redacted by MCP cannot be retrieved later.
+
+## FAQ
+
+### How do I grant scopes to my MCP server?
+
+Scopes are granted when you [create an Environment API key](/mcp-servers/management-mcp-server/environment-api-key/#step-1-create-an-environment-api-key). The Add API key dialog lists every Management API scope you can put on the key — select only those you need. The [Kinde Management API](/kinde-apis/management/) reference describes what each scope allows. You can create a second, more privileged key later once you're comfortable with what the assistant does.
+
+For sign-in, there are no scopes to pick. An owner or admin sets an [access level for each team role](/mcp-servers/management-mcp-server/enable-agent-sign-in/#step-2-set-access-levels-for-each-team-role).
+
+### How do I check which tools my assistant has?
+
+Ask it. For example, "What Kinde tools do you have?" lists the tools the current key or access level covers. If a tool you expect is missing, create a new MCP-enabled Environment API key with the required scopes, replace the key configured in your assistant and reconnect, or ask an owner or admin to raise your role's access level.
+
+## Next steps
+
+- [Enable AI agent sign-in](/mcp-servers/management-mcp-server/enable-agent-sign-in/) — enable sign-in and set access levels
+- [Create an Environment API key](/mcp-servers/management-mcp-server/environment-api-key/) — set up the Management MCP server with an Environment API key
+- Connect Kinde to [Claude](/mcp-servers/management-mcp-server/claude/), [ChatGPT](/mcp-servers/management-mcp-server/chatgpt/) or [Grok](/mcp-servers/management-mcp-server/grok/)
