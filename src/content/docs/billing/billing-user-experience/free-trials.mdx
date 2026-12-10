@@ -21,7 +21,11 @@ ai_summary: >-
   payment details early does not shorten it, and the first charge and later
   renewals fall on the original trial end date. If a trial ends without payment
   details, Stripe tries to bill the first paid period and the business's Stripe
-  failed-payment settings decide what happens next. In self-serve flows an
+  failed-payment settings decide whether the subscription stays past due or is
+  cancelled. At the next sign-in the customer is asked for a card that pays what
+  is owed; the Billing settings "Block sign-in until unpaid invoices are paid"
+  and "Unpaid invoices of a cancelled subscription" control declined cards and a
+  cancelled subscription's old invoices. In self-serve flows an
   organization (and, for B2C, a person by email, phone, and username) gets at
   most one trial; plans assigned from the Kinde dashboard or Management API
   give the trial again unless skip_trial is sent.
@@ -44,7 +48,7 @@ keywords:
   - trial end date
   - one trial per organization
   - skip_trial
-updated: 2026-12-02
+updated: 2026-12-10
 ---
 
 You can offer a free trial to your customers with Kinde Billing.
@@ -82,10 +86,12 @@ If the customer adds payment details earlier, the trial is **not** shortened or 
 
 ### What happens if a trial ends without payment details?
 
-If the trial ends and the customer hasn’t added payment details, Stripe tries to bill the first paid period, which starts on the trial end date. What happens next follows the failed-payment settings in your own Stripe account, such as how many times Stripe retries and whether it then cancels the subscription or leaves it past due. Check those settings in Stripe so you know how an expired trial is handled for your customers.
+When the trial ends, Stripe tries to bill the first paid period, which starts on the trial end date. Without payment details that invoice stays unpaid, and the failed-payment settings in your own Stripe account decide what happens to the subscription, such as how many times Stripe retries and whether it then cancels the subscription or leaves it past due.
 
-- If the subscription is still open when the customer adds a card, the unpaid first period, from the trial end date, is collected.
-- If Stripe has already cancelled the subscription, the customer starts a new paid subscription on the day they pay. They don’t get a new trial.
+The next time the customer signs in, Kinde asks them for a card, and that card pays what the subscription owes. The amount is shown as **Due today** before they pay.
+
+- **If the subscription is still open:** the card pays the unpaid invoices, starting from the trial end date. If the card is declined, the customer can still sign in with the invoices unpaid, unless you turn on **Block sign-in until unpaid invoices are paid** in your Billing settings.
+- **If Stripe has already cancelled the subscription:** the customer starts a new paid subscription on the day they pay. They don’t get a new trial. The **Unpaid invoices of a cancelled subscription** setting in your Billing settings decides whether the old subscription’s unpaid invoices are left open (the default), collected with the new card, or voided.
 
 ## Can a customer get more than one free trial?
 
