@@ -28,7 +28,8 @@ ai_summary: >-
   cancelled subscription's old invoices. In self-serve flows an
   organization (and, for B2C, a person by email, phone, and username) gets at
   most one trial; plans assigned from the Kinde dashboard or Management API
-  give the trial again unless skip_trial is sent.
+  give the trial again unless skip_trial is sent on create billing agreement,
+  and a trial given that way still counts against later self-serve trials.
 topics:
   - billing
 sdk: []
@@ -95,7 +96,7 @@ The next time the customer signs in, Kinde asks them for a card, and that card p
 
 ## Can a customer get more than one free trial?
 
-Not through self-serve flows. In sign-up, plan changes in the self-serve portal, and resubscribing through the portal, an organization gets **at most one trial**. If the organization has ever had a trial on any plan, any later plan starts as paid immediately, even if that plan has a trial.
+Not through self-serve flows. In sign-up, plan changes in the self-serve portal, and resubscribing through the portal, a customer (an organization, or a user for B2C billing) gets **at most one trial**. If the customer has ever had a trial on any plan, any later plan starts as paid immediately, even if that plan has a trial.
 
 - Each new organization gets its own trial.
 - For user (B2C) billing, the check also covers the person’s email, phone, and username. It still applies if they delete their account and sign up again.
@@ -104,7 +105,9 @@ This is built in. There is no setting to change it.
 
 ### Plans you assign from Kinde or the API
 
-Plans you assign from the Kinde dashboard or through the Management API don’t apply this check, and give the plan’s trial again. To start an agreement as paid when you [create a billing agreement](/kinde-apis/management/#tag/billing-agreements/post/api/v1/billing/agreements/) with the Management API, send `skip_trial: true`.
+Plans you assign from the Kinde dashboard or through the Management API don’t apply this check, and give the plan’s trial again. To start an agreement as paid when you [create a billing agreement](/kinde-apis/management/#tag/billing-agreements/post/api/v1/billing/agreements/) with the Management API, send `skip_trial: true`. Other Management API requests that assign a plan don’t accept `skip_trial`.
+
+A trial you give this way still counts. The customer won’t get another trial through self-serve flows afterwards.
 
 ## What do I need before offering a trial?
 
