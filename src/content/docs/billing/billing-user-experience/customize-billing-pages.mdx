@@ -35,7 +35,7 @@ keywords:
   - HTML CSS customization
   - trial
   - free trial
-updated: 2026-12-03
+updated: 2026-12-10
 ---
 
 There are three ways you can allow customers to sign up to a plan.
@@ -72,7 +72,7 @@ To put a customer on a plan that is paid by card:
 
 1. Create the billing customer on a free plan. You can do this with [Create user billing customer](/kinde-apis/management/#tag/users/post/api/v1/users/{user_id}/billing_customer/), with [Create organization](/kinde-apis/management/#tag/organizations/post/api/v1/organization/) and `is_create_billing_customer`, or by letting Kinde create the customer when the user signs up.
 2. [Create a billing agreement](/kinde-apis/management/#tag/billing-agreements/post/api/v1/billing/agreements/) for the customer with the paid plan. If the request fails with `CUSTOMER_NOT_SETUP`, retry it for a few seconds.
-3. If the customer has no card on file, Kinde asks for one the next time the user signs in. For an organization, this happens when a member with the `org:write:billing` permission signs in.
+3. If the customer has no card on file, or their subscription has open invoices to settle, Kinde shows the **Payment details** screen the next time the user signs in. Submitting payment collects the card **and pays open due invoices** when applicable—not only stores the card for later. For an organization, this happens when a member with the `org:write:billing` permission signs in.
 
    If the plan has a free trial, the trial starts right away, and Kinde asks for the card at the first sign-in after the [prompt near the end of the trial](/billing/billing-user-experience/free-trials/#configure-free-trials). To start the plan paid and ask at the next sign-in, send `skip_trial: true`.
 
@@ -100,6 +100,47 @@ Depending on how you choose to onboard customers, users will see up to three dif
    The same layout can appear when an organization customer pays for a plan change in the self-serve portal, or when a trial prompts an organization customer for a card.
 
    ![Organization payment step with billing details above payment method details](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/3b164af3-19c2-4804-7689-58b3a3cfac00/socialsharingimage)
+
+   #### Paying open invoices at sign-in
+
+   When a billing customer signs in and Kinde shows the **Payment details** screen, the step does more than save a card for later. If their Stripe subscription has **open invoices**, Kinde charges what that subscription owes as part of the same flow.
+
+   This applies in common cases such as:
+
+   - A **free trial** that has ended or is near its end, and Kinde is prompting for a card.
+   - A **paid plan** assigned through the Management API, where the next sign-in collects payment.
+   - A subscription in Stripe's **`past_due`** or **`unpaid`** state. Kinde keeps that subscription and charges what is owed instead of creating a new subscription beside it and leaving old invoices open.
+
+   **What customers see**
+
+   - **Card on the form** — After they enter payment details, Kinde pays the subscription's open invoices with that card. The plan summary shows an extra line such as **Due today** (or **To pay today** when an emailed invoice is still inside its payment terms but is included in what the card pays today). If multiple invoices apply, the label may read **Due today for N unpaid invoices**.
+   - **Card already on file** — Kinde charges **due** invoices automatically. The customer sees a message that their saved card was charged, the amount, and a **Continue** button. They are not asked to enter the card again, and nothing is charged a second time on that screen.
+   - **Bank authentication (3D Secure)** — If the issuer requires confirmation, the page switches to **Confirm payment** with the message **Your bank needs you to confirm this payment. Select the button below to continue.** The customer completes authentication, then sign-in continues.
+
+   **Due vs open invoices**
+
+   For automatic charges to a **saved** card, Kinde only charges invoices that are **due**:
+
+   - Invoices billed to a card count as due as soon as they are unpaid.
+   - Invoices sent by email count as due once they are **past their due date**. Until then, they stay open in Stripe but are not charged to the saved card at sign-in.
+
+   When the customer enters a **new** card on the payment form and sign-in is not blocked for unpaid invoices, Kinde may pay **all** open invoices on the subscription, including email invoices still inside their payment terms. The summary line uses **To pay today** when that applies.
+
+   **When payment is required to continue**
+
+   By default, customers can complete sign-in even if some invoices remain unpaid after the step runs (for example if no card could be charged).
+
+   To require payment before sign-in continues, turn on **Block sign-in until unpaid invoices are paid** under **Settings > Environment > Billing**. Customers then stay on the payment form until due invoices are paid. Messaging depends on the situation, for example:
+
+   - **Your subscription has an unpaid amount. Enter a card to pay it and continue.**
+   - **We could not charge your saved card for the unpaid amount. Enter another card to pay it and continue.**
+   - **We charged your saved card for part of the unpaid amount, but could not charge it for the rest. Enter another card to pay what is left and continue.**
+
+   See [Connect to Stripe and set policies](/billing/get-started/connect-to-stripe/#billing-experience).
+
+   **Cancelled subscriptions replaced at sign-in**
+
+   If Stripe has already ended a subscription but left invoices unpaid, and the customer is signing in to pay for a **replacement** subscription, use **Unpaid invoices of a cancelled subscription** in Billing settings to leave those invoices open (default), collect them after the new subscription is paid, or void them in Stripe. When you choose **Collect them**, the payment page may show **Unpaid from your previous subscription** in addition to the new plan's price.
 
 3. **Success** - Shown when sign-up and payment are successfully completed (or when a free plan subscription is confirmed).
 
