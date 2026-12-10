@@ -1,7 +1,7 @@
 ---
 page_id: 3e372a8b-9168-4d50-a5e7-13941cfbd632
 title: Expo
-description: "Complete guide for Expo SDK including authentication setup, token utilities, user profile management, and mobile app integration for React Native applications."
+description: "Complete guide for Expo SDK including authentication setup, token utilities, user profile management, and mobile and web app integration for React Native applications."
 sidebar:
   order: 20
 relatedArticles:
@@ -35,10 +35,12 @@ keywords:
   - user profile
   - feature flags
   - permissions
-updated: 2026-04-14
+  - expo web
+  - redirect URI
+updated: 2026-12-08
 featured: false
 deprecated: false
-ai_summary: Complete guide for Expo SDK including authentication setup, token utilities, user profile management, and mobile app integration for React Native applications.
+ai_summary: Complete guide for Expo SDK including authentication setup, token utilities, user profile management, and mobile app integration for React Native applications. Also covers Expo web support from @kinde/expo 0.7.0, including web redirect URLs, how the callback is completed, and how tokens are stored in the browser.
 ---
 
 The Kinde React Native SDK allows developers to quickly and securely integrate a new or an existing React Native application into the Kinde platform. This SDK is for people using Expo.
@@ -47,7 +49,7 @@ The Kinde React Native SDK allows developers to quickly and securely integrate a
 
 - A [Kinde](https://app.kinde.com/register) account (Sign up for free)
 - Node.js version 20 or later
-- Expo SDK version 53 or later
+- Expo SDK version 56 or 57 (`@kinde/expo` 0.7.0 and later). Earlier versions of the package support Expo SDK 53 or later.
 - React Native CLI
 - JDK
 - [Android Studio](https://developer.android.com/studio) (for Android)
@@ -128,17 +130,55 @@ kinde.logout({ revokeToken: true })
 
 ## Kinde configuration
 
-1. In Kinde, go to **Settings > Applications.**
+1. In Kinde, go to **Settings > Environment > Applications > Customer identity**
 2. Select **View details** on the **Frontend app**.
 3. Scroll down to the **Callback URLs** section.
 4. Add in the callback URLs for your React Native app, which should look something like this:
    - Allowed callback URLs - `<myapp://localhost:3000>`
    - Allowed logout redirect URLs - `<myapp://localhost:3000>`
 
-
 Make sure you press the Save button at the bottom of the page!
 
 Note: The `<myapp://localhost:3000>` is used as an example of local URL Scheme, change to the local URL Scheme or production URL Scheme that you use.
+
+If your app also runs on web, add your web URLs too. See [Web support](#web-support).
+
+## Web support
+
+From version 0.7.0, `@kinde/expo` also works in Expo web builds. You use the same `KindeAuthProvider`, `useKindeAuth` hook and token utilities as on iOS and Android, with no web-specific code. Version 0.7.0 and later needs Expo SDK 56 or 57.
+
+If you haven't set up web for your Expo project yet, see [Develop websites with Expo](https://docs.expo.dev/workflow/web/).
+
+### Set up web redirect URLs
+
+The SDK works out its redirect URL with the Expo Auth Session [`makeRedirectUri`](https://docs.expo.dev/versions/latest/sdk/auth-session/#makeredirecturioptions) function. On web, this is the URL your app is served from, for example `http://localhost:8081` when you run `npx expo start --web`. The SDK uses the same URL for the sign-in callback and the sign-out redirect.
+
+1. In Kinde, go to **Settings > Environment > Applications > Customer identity** and select **View details** on your app.
+2. Add your web URL to both lists, alongside your native URL scheme:
+   - Allowed callback URLs - for example, `http://localhost:8081`
+   - Allowed logout redirect URLs - for example, `http://localhost:8081`
+3. Add your production web URL to both lists too, for example `https://app.yourdomain.com`.
+4. Select **Save**.
+
+Enter the URLs without a trailing slash. Kinde needs an exact match, and `makeRedirectUri` returns the URL without one.
+
+If you're not sure which URL your app uses, log the value of `makeRedirectUri()` from `expo-auth-session` in your web build.
+
+To send users to a different callback URL, pass `redirectURL` to `login` or `register`. Sign-out always uses the URL from `makeRedirectUri`.
+
+```jsx
+await kinde.login({redirectURL: "https://app.yourdomain.com/callback"});
+```
+
+Add that callback URL to **Allowed callback URLs** before you use it. The SDK sends the override as given, and Kinde requires an exact match. Sign-out still uses the URL from `makeRedirectUri`, so leave that URL in **Allowed logout redirect URLs**.
+
+### How authentication works on web
+
+- **Sign in and sign up** open the Kinde sign-in page in a browser popup. Call `login` and `register` from a user action, such as a button press, so the browser doesn't block the popup.
+- **The callback** is handled for you. When Kinde redirects back to your app, the provider completes the sign-in as soon as it loads, so you don't need to call `WebBrowser.maybeCompleteAuthSession()`. Make sure the page at your redirect URL loads your app with `KindeAuthProvider`.
+- **Tokens** are stored differently from native apps. On iOS and Android, tokens are kept in Expo Secure Store. On web, access and ID tokens are kept in memory, and the refresh token is kept in the browser's `localStorage`. When the page reloads, the provider uses the refresh token to restore the session.
+- **If `localStorage` is unavailable**, for example because the browser blocks storage, the provider keeps tokens in memory for that page load. Sign-in can still fail. On web, loading the provider calls `maybeCompleteAuthSession()`, which needs browser storage, and the in-memory store does not cover that step.
+- **Sign out** opens Kinde's logout endpoint to end the session, returns to your redirect URL, and clears the tokens stored in the browser. On web, `logout` ignores `revokeToken`, so `logout({ revokeToken: true })` does the same as `logout()`. To revoke a token yourself, see [Revoke a token to end a user session](/build/tokens/configure-tokens/#revoke-a-token-to-end-a-user-session).
 
 ## Token Utilities
 
@@ -445,4 +485,4 @@ If you need help connecting to Kinde, please contact us at [support@kinde.com](m
 
 ## Version compatibility
 
-The `@kinde/expo` package requires **Expo SDK 53 or later**. This is determined by its dependencies on `expo-auth-session`, `expo-web-browser`, `expo-secure-store`, and related packages, which are versioned alongside the Expo SDK. For the latest compatibility details, refer to the [@kinde/expo npm page](https://www.npmjs.com/package/@kinde/expo) and the package changelog.
+From version 0.7.0, the `@kinde/expo` package requires **Expo SDK 56 or 57**. Earlier versions of the package support Expo SDK 53 or later. This is determined by its dependencies on `expo-auth-session`, `expo-web-browser`, `expo-secure-store`, and related packages, which are versioned alongside the Expo SDK. For the latest compatibility details, refer to the [@kinde/expo npm page](https://www.npmjs.com/package/@kinde/expo) and the package changelog.
