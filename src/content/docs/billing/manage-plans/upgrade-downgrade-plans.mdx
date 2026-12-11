@@ -29,17 +29,25 @@ keywords:
   - refund policies
   - cancellation policies
   - one-time purchases
-updated: 2026-11-03
-ai_summary: "Guide to configuring billing policies for plan upgrades, downgrades, and cancellations in Settings > Environment > Billing. Explains the policy options for charging or forgiving unpaid metered usage and refunding or retaining unused paid subscription days (by default, unpaid usage is forgiven and unused subscription days are not refunded or credited). Notes that active one-time purchases belong to the current billing agreement and are forfeited without a refund when a customer changes plan or cancels, with scheduled cancellations keeping purchases until the agreement ends unless they expire with the billing cycle first. Covers how immediate vs scheduled cancellation applies these policies. Intended for developers, business owners, and admins."
+  - proration
+  - proration credit
+  - renewal date
+updated: 2026-12-10
+ai_summary: "Guide to configuring billing policies for plan upgrades, downgrades, and cancellations in Settings > Environment > Billing. Explains the policy options for charging or forgiving unpaid metered usage and crediting or not crediting unused prepaid fixed charges (both settings are on by default in environments that set up billing from April 2026, so unbilled usage is charged and unused fixed charges are credited; environments that set up billing earlier keep their existing values, which are off unless an admin changed them). Names the two settings, Prorate fixed charges on plan change or cancellation and Charge for usage on plan change or cancellation, which apply to every plan change and immediate cancellation in the environment and cannot be set per change. Links to the plan change methods page for the new plan's charge and renewal date. Explains that, when proration is on, Stripe credits the unused part of the old plan's fixed charge by the exact time remaining (for example about 16/30 for a change at the start of 15 November on a 1 November to 1 December period) and applies it to the customer's next invoice rather than refunding it to their card. When the usage setting is also on, the credit is first set against the old plan's unbilled usage on its final invoice, and only the remainder goes to the customer's Stripe balance. Depending on how the plan was changed, the next invoice can be the new plan's first invoice. When the usage setting is on, unbilled metered usage on the old plan is invoiced immediately. Notes that active one-time purchases belong to the current billing agreement and are forfeited without a refund when a customer changes plan or cancels, with scheduled cancellations keeping purchases until the agreement ends unless they expire with the billing cycle first. Covers how immediate vs scheduled cancellation applies these policies. Intended for developers, business owners, and admins."
 ---
 
 If you offer different levels of paid plans, then you will need to facilitate plan upgrades or downgrades. Before you make plan changes, make sure you have set the policies.
 
 ## Set billing policies for cancellation and plan changes
 
-You can also set policies to control what happens when a customer cancels or changes their plan. The policies are for deciding if you charge or forgive unpaid usage of metered features, and if you refund or retain unused, paid subscription days. 
+You can also set policies to control what happens when a customer cancels or changes their plan. There are two settings:
 
-By default, unpaid usage is forgiven and you don't refund or credit for unused subscription days.
+- **Prorate fixed charges on plan change or cancellation** - whether the customer gets a credit for the unused part of their current plan's fixed charges.
+- **Charge for usage on plan change or cancellation** - whether unbilled metered usage on the current plan is invoiced straight away.
+
+These settings apply to every plan change and every immediate cancellation in the environment. You can't set them for an individual change. For cancellations scheduled for the end of a billing period, see [Immediate and scheduled cancellations](#immediate-and-scheduled-cancellations).
+
+Both settings are on by default in environments that set up billing from April 2026: unbilled usage is charged and unused fixed charges are credited. Environments that set up billing before then keep their existing values (off, unless an admin changed them), so check the **Policies** section.
 
 1. Go to **Settings > Environment > Billing** to set these policy defaults.
 2. In the **Policies** section, choose the settings.
@@ -52,6 +60,25 @@ These policies apply to recurring subscription charges and metered features. Act
 
 </Aside>
 
+### How plan changes are charged
+
+A plan change ends the customer's current subscription and starts a new one for the new plan. For what the new plan costs and when it renews, see [Billing cycle and charges after a plan change](/billing/manage-subscribers/upgrade-downgrade-methods/#billing-cycle-and-charges-after-a-plan-change).
+
+What happens to the old plan depends on the policy settings:
+
+- **Prorate fixed charges on plan change or cancellation**
+  - When on, the unused part of the old plan's fixed charge is credited to the customer.
+  - When off, no credit is given.
+- **Charge for usage on plan change or cancellation** - when on, any unbilled metered usage on the old plan is invoiced immediately.
+
+#### How the proration credit is calculated
+
+Stripe calculates the credit from the exact time left in the billing period. It does not use a fixed 30-day month or count whole days.
+
+For example, a monthly plan is billed for 1 November to 1 December. The customer changes plan at the start of 15 November, so 16 of the period's 30 days are unused. The credit is about 16/30 of what the customer paid for the old plan's fixed charge, after any discount.
+
+The credit is not refunded to the customer's card. Stripe applies it to the customer's next invoice. If **Charge for usage on plan change or cancellation** is on, the credit is first set against the old plan's unbilled usage on its final invoice, and only what is left over goes to the customer's Stripe balance. Depending on how the plan was changed, the next invoice can be the first invoice for the new plan.
+
 ### Immediate and scheduled cancellations
 
 These policies apply when a subscription is cancelled **immediately**.
@@ -61,8 +88,8 @@ If the plan's **Cancellation takes effect** setting (or the timing you choose in
 - The customer keeps access until that date.
 - Stripe always issues the final period invoice at the effective date. The invoice-now policy does not apply to a scheduled cancel.
 - Unpaid usage up to that date can still be charged, depending on your usage policy.
-- On a **single-interval** plan, access through that date usually aligns with what the customer already paid for in advance. Your environment policy for refunding unused subscription days applies on **immediate** cancellation; it does not trigger a separate refund when someone **schedules** a cancel.
-- On **mixed-interval** plans (for example monthly plus annual), cancelling at the **earliest** period end can end access before a longer-interval charge would naturally renew. **Proration** may apply when that charge is cut short. Any refund or credit for unused prepaid time follows your unused-day policy and appears on Stripe’s final invoice at the effective date - not as an instant refund at schedule time.
+- On a **single-interval** plan, access through that date usually aligns with what the customer already paid for in advance. Your environment policy for crediting unused fixed charges applies on **immediate** cancellation; it does not trigger a separate credit when someone **schedules** a cancel.
+- On **mixed-interval** plans (for example monthly plus annual), cancelling at the **earliest** period end can end access before a longer-interval charge would naturally renew. **Proration** may apply when that charge is cut short. Any credit for unused prepaid time follows your proration policy and appears on Stripe’s final invoice at the effective date - not as an instant credit at schedule time.
 - [One-time purchases](/billing/manage-subscribers/one-time-purchases/#plan-changes-and-cancellations) on the agreement stay available until it ends, unless they expire sooner under **Expires with the billing cycle**.
 
 See [Cancel a subscription](/billing/manage-plans/cancel-plans/#mixed-interval-plans-and-prepaid-charges).
