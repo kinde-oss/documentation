@@ -221,26 +221,43 @@ To add Kinde authentication to a Next.js app with Supabase:
     }
     ```
 
-10. Open `components/auth-button.tsx` and replace the login/sign-up page links with OAuth buttons:
+10. Replace the sign-in and sign-up links in `components/auth-button.tsx` with the OAuth buttons:
 
-    - Remove the `Link` and `Button` imports and the `<Link href="/auth/login">` / `<Link href="/auth/sign-up">` buttons.
-    - Add the following imports:
+    ```diff lang="tsx" title="components/auth-button.tsx"
+    -import Link from "next/link";
+    -import { Button } from "./ui/button";
+    import { createClient } from "@/lib/supabase/server";
+    +import { LoginButton } from "./login-button";
+    import { LogoutButton } from "./logout-button";
+    +import { RegisterButton } from "./register-button";
 
-        ```tsx
-        import { LoginButton } from "./login-button";
-        import { RegisterButton } from "./register-button";
-        ```
+    export async function AuthButton() {
+      const supabase = await createClient();
 
-    - Update the logged-out state to render:
+      // You can also use getUser() which will be slower.
+      const { data } = await supabase.auth.getClaims();
 
-        ```tsx
-        <div className="flex gap-2">
-          <LoginButton />
-          <RegisterButton />
+      const user = data?.claims;
+
+      return user ? (
+        <div className="flex items-center gap-4">
+          Hey, {user.email}!
+          <LogoutButton />
         </div>
-        ```
-
-    - Keep the logged-in state the same — show the user email and `<LogoutButton />`.
+      ) : (
+        <div className="flex gap-2">
+    -      <Button asChild size="sm" variant={"outline"}>
+    -        <Link href="/auth/login">Sign in</Link>
+    -      </Button>
+    -      <Button asChild size="sm" variant={"default"}>
+    -        <Link href="/auth/sign-up">Sign up</Link>
+    -      </Button>
+    +      <LoginButton />
+    +      <RegisterButton />
+        </div>
+      );
+    }
+    ```
 
 11. Open `components/logout-button.tsx` and replace the entire file with the following. This signs out of Supabase and redirects to Kinde logout:
 
@@ -265,14 +282,20 @@ To add Kinde authentication to a Next.js app with Supabase:
 
 12. Open `lib/supabase/proxy.ts` and change the unauthenticated redirect from `/auth/login` to `/`:
 
-    ```ts title="lib/supabase/proxy.ts"
-    url.pathname = "/";
+    ```diff lang="ts" title="lib/supabase/proxy.ts"
+        const url = request.nextUrl.clone();
+    -    url.pathname = "/auth/login";
+    +    url.pathname = "/";
+        return NextResponse.redirect(url);
     ```
 
 13. Open `app/protected/page.tsx` and change the unauthenticated redirect from `/auth/login` to `/`:
 
-    ```ts title="app/protected/page.tsx"
-    redirect("/");
+    ```diff lang="tsx" title="app/protected/page.tsx"
+      if (error || !data?.claims) {
+    -    redirect("/auth/login");
+    +    redirect("/");
+      }
     ```
 
 ### 4. Test user authentication
