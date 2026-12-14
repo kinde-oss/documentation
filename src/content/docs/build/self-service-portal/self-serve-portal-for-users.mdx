@@ -1,7 +1,7 @@
 ---
 page_id: f36bce4a-52bb-4785-865b-6b33356f9838
 title: Enable self-service portal for users
-description: Guide for enabling and configuring self-service portals for users including profile management, billing access, and generating portal links with SDK and Account API examples.
+description: Guide for enabling and configuring self-service portals for users including profile management, billing access, self-service MFA methods, and generating portal links with SDK and Account API examples.
 sidebar:
   order: 9
 tableOfContents:
@@ -29,13 +29,15 @@ keywords:
   - billing information
   - portal link
   - account API
-updated: 2026-11-12
+  - multi-factor authentication
+  - MFA
+updated: 2026-12-07
 featured: false
 deprecated: false
-ai_summary: Guide for enabling and configuring self-service portals for users including profile management, billing access, editing billing information on Payment details, one-time charge purchases on the plan page, and generating portal links with SDK and Account API examples. User-plan checkout still collects payment method details only.
+ai_summary: Guide for enabling and configuring self-service portals for users including profile management, billing access, the Billing page (Payment methods and Billing information tabs), one-time charge purchases on the plan page, and generating portal links with SDK and Account API examples. User-plan checkout still collects payment method details only. Users can also set up and reset their own multi-factor authentication methods when the Multi-factor authentication module is on (off by default).
 ---
 
-You can configure a self-serve portal to enable users to be able to self-manage functions provided by Kinde. For example, you can allow users to update their profile, as well as their billing subscription, payment details, and billing information (if you have billing set up). If you have a B2C business, you might want to set this up.
+You can configure a self-serve portal to enable users to be able to self-manage functions provided by Kinde. For example, you can allow users to update their profile, as well as their billing subscription and the **Billing** page (payment methods and billing information), if you have billing set up. If you have a B2C business, you might want to set this up.
 
 A self-serve portal means your customers can make basic account changes without contacting you for support. This can save time and money.
 
@@ -51,7 +53,7 @@ A self-serve portal means your customers can make basic account changes without 
 
 ## User self-management
 
-![User self-management options in Kinde](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/42e3f627-1666-4121-22fb-7ce8b0820000/socialsharingimage)
+![User self-management options in Kinde](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/1e31ca68-2d3f-400e-f161-263ceddc6600/socialsharingimage)
 
 ### User profile
 
@@ -63,12 +65,77 @@ When users sign in with a social provider (for example, Google), the social prof
 
 Also, name changes might not appear in your app immediately if an old access token is still being used. Users need to refresh the access token or sign out and sign in again.
 
+### Multi-factor authentication
+
+Allows users to set up and reset their own multi-factor authentication (MFA) methods, for example, when they get a new phone or want to switch to an authenticator app. Without this, an admin needs to [reset MFA for the user](/manage-users/access-control/reset-multi-factor-authentication-for-a-user/).
+
+This module is off by default and is available on all Kinde plans. To turn it on, go to **Settings > Environment > Self-serve portal**, switch on **Multi-factor authentication** under **User self-management**, and select **Save**. If you [override the portal settings for an organization](/build/organizations/self-serve-portal-per-org/), turn it on for that organization too.
+
+When the module is on, the portal shows a **Multi-factor auth** page, listing the methods the user signs in with:
+
+- If the organization the portal is open for [enforces its own MFA](/authenticate/multi-factor-auth/mfa-per-org/), and the user is a member, the page shows that organization's methods.
+- Otherwise, it shows the user's environment-level methods, under **Your account**. This applies only when **Require multi-factor authentication** is set to **Yes** or **Optional** in [your MFA settings](/authenticate/multi-factor-auth/enable-multi-factor-authentication/).
+
+    ![Multi-factor authentication page in the self-serve portal](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/96df9d06-975e-4979-3efa-3893e94ff100/socialsharingimage)
+
+If neither applies, the page doesn't appear in the portal menu.
+
+#### What users can do
+
+- **Set up** a method that is allowed but that they don't have yet. These methods are listed under **Available methods** (or **Available for** followed by the organization name).
+- **Reset** a method they have. This removes it, and they can set it up again from the same page.
+
+Before any change, the user verifies it's them with a method they already have, or with one of their recovery codes. So a user who has lost their phone but kept their recovery codes can replace the method themselves, within the limits in [Resetting the only method](#resetting-the-only-method).
+
+A user who has no method yet confirms it's them with a code sent to a confirmed email address they sign in with. Users without one can't set up their first method in the portal, for example, users who sign in only with a phone number, a username, or a social or enterprise connection. They are asked to set it up the next time they sign in.
+
+The user then goes through the same screens they see when they set up MFA while signing in. If recovery codes are enabled and the user hasn't been shown a set yet, this includes their recovery codes. Recovery codes are set in your [environment MFA settings](/authenticate/multi-factor-auth/enable-multi-factor-authentication/), or in [the organization's settings](/authenticate/multi-factor-auth/mfa-per-org/) for an organization that enforces its own MFA.
+
+When they finish, they return to the portal. They need to finish within 15 minutes, in the same browser, while still signed in to the portal. These steps don't sign the user in to your app.
+
+If the user's portal session started before this feature was available, the page shows their methods without **Set up** or **Reset**, and asks them to sign out and sign in again. After that, they can make changes.
+
+#### Resetting the only method
+
+Where MFA is required (**Require multi-factor authentication** set to **Yes**, or an organization that enforces its own MFA), users can't reset their only method. To replace it, they set up another method first, then reset the old one. If only one method is allowed, they need to ask you to reset it for them.
+
+Roles and enterprise connections that are exempt from an organization's MFA are not taken into account here, so exempt members also can't reset their only method.
+
+Where MFA is optional, a user who resets their only method is asked to set up MFA, or to skip it, the next time they sign in. Their recovery codes are removed too. If recovery codes are enabled, they get a new set when they next set up a method. This is the same as when an admin resets it.
+
+#### Methods marked Not in use
+
+If you switch off a method in your MFA settings, users who already set it up see it marked **Not in use**. It isn't used when they sign in, and they can't reset it on its own. If the user resets their last method that is in use, their **Not in use** methods are removed too.
+
+#### Notifications and audit log
+
+Every time a user sets up or resets a method in the portal, Kinde:
+
+- sends them a security email. For an email method, Kinde also sends it to that method's own address. You can't turn this email off, but you can [change its content](/design/content-customization/email-content/#change-the-content-of-the-mfa-method-changed-email).
+- records the change in the [audit log](/manage-users/view-activity/view-audit-log/), for example, "Jane Smith set up MFA: SMS".
+
+SMS codes sent through Kinde's default SMS service while users verify, set up or reset a method count the same way as sign-in SMS: towards the Free plan limit of 10 SMS per month, and billed per message on paid plans. One change can send two codes, one to verify and one to set up the new method. See [phone authentication](/authenticate/authentication-methods/phone-authentication/).
+
 
 ### Billing
 
-Allows users to manage their billing subscription, change or cancel their plan, update payment details, and buy one-time purchases configured on their plan (if you have billing set up). When a cancel is scheduled for the end of a billing period, they can **Keep my plan** before that date if they initiated the cancel. See [One-time purchases](/billing/manage-subscribers/one-time-purchases/) and [Cancel a subscription](/billing/manage-plans/cancel-plans/).
+Allows users to manage their billing subscription, change or cancel their plan, and buy one-time purchases configured on their plan (if you have billing set up). When a cancel is scheduled for the end of a billing period, they can **Keep my plan** before that date if they initiated the cancel. Plan changes, cancellations, and one-time purchases are on the **Plan** page. See [One-time purchases](/billing/manage-subscribers/one-time-purchases/) and [Cancel a subscription](/billing/manage-plans/cancel-plans/).
 
-On **Payment details**, users can also view **Billing information** (email, phone, description, address, and tax IDs) and select **Edit** to change it. Tax IDs are optional and can appear on invoices. Viewing billing information requires `family:read:billing`. Updating billing information requires `family:write:billing`, the same permission as updating payment methods. Grant each permission only to roles that need it.
+Payment methods and billing information are on **Billing**. The page has two tabs and opens on **Payment methods**. See [Billing](/build/self-service-portal/self-serve-portal-for-orgs/#billing) in the organization portal guide for the same layout.
+
+On **Payment methods**, saved cards are listed under **Payment method**. Users with `family:write:billing` can select **Add card** when a card is already saved, or **Add payment method** when none is.
+
+![Payment methods tab in the self-serve portal](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/77e6534e-14d4-4990-315d-5d9e858d5600/socialsharingimage)
+
+On **Billing information**, users see email, phone, description, address, and tax IDs, and can select **Edit** to change them. Tax IDs are optional and can appear on invoices. Viewing **Billing** requires `family:read:billing`. Updating a payment method or billing information requires `family:write:billing`. Grant each permission only to roles that need it.
+
+![Billing information tab in the self-serve portal](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/821ec437-8f55-4c33-f16e-fd4b874b7c00/socialsharingimage)
+
+<Aside>
+
+While Stripe is still syncing, both tabs can show: *We are still setting up your payment and billing information. This page updates automatically when it is ready.* **Edit**, **Add card**, and **Add payment method** stay unavailable until that finishes. Just after a card is added, the banner can instead say: *Adding your payment method…*
+
+</Aside>
 
 User-plan checkout still collects payment method details only. Collecting a business name and Bill-to address on the payment step is an [organization setting](/billing/get-started/connect-to-stripe/#collect-billing-details-for-organization-customers). Users can add or correct billing information in the portal after they subscribe.
 
@@ -123,15 +190,16 @@ window.location = data.url;
 
 Optional parameters:
 
-- `subnav` – specify the portal section to open (e.g., `organization_details`, `profile`).
+- `subnav` – the portal section to open (for example, `organization_details` or `profile`). Use `billing` for the signed-in user’s **Billing** page. `payment_details` still opens that page, on the **Payment methods** tab. A `tab` value on `payment_details` is ignored.
+- `tab` – the **Billing** tab to open: `payment_methods` or `billing_information`. Applies only when `subnav` is `billing`. If you omit `tab`, or the value is not one of those, the page opens on **Payment methods**.
 - `return_url` – where to redirect the user after exiting the portal.
 
 See [Get self-serve portal link](https://docs.kinde.com/kinde-apis/frontend/#tag/self-serve-portal/get/account_api/v1/portal_link) for all the supported values.
 
-The link opens the portal for the organization in the user's access token (`org_code` claim). The plan and payment pages manage the signed-in user's own subscription (a user plan), not an organization's subscription. Kinde still ties each user plan to an organization, so a user who belongs to multiple organizations can hold a different user plan in each — the `org_code` in the token selects which subscription the portal shows. If the token has no `org_code`, or names an organization the user is no longer a member of, those billing pages are not available and the link opens on `profile` instead.
+The link opens the portal for the organization in the user's access token (`org_code` claim). The plan and billing pages manage the signed-in user's own subscription (a user plan), not an organization's subscription. Kinde still ties each user plan to an organization, so a user who belongs to multiple organizations can hold a different user plan in each — the `org_code` in the token selects which subscription the portal shows. If the token has no `org_code`, or names an organization the user is no longer a member of, those billing pages are not available and the link opens on `profile` instead.
 
 ## How the self-serve portal looks
 
 When the user clicks the link you've added to your app, the portal opens. The default design is shown below, and we are working on allowing you to style this yourself. The options a member sees depends on their role and what you have chosen to display.
 
-![Self-serve portal as a user sees it](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/8bf8d2dd-4103-409c-3045-537f8dd9c400/socialsharingimage)
+![Self-serve portal as a user sees it](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/b186707e-f234-403d-5c63-ec68ac271900/socialsharingimage)
