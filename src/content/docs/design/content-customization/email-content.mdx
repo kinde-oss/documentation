@@ -1,7 +1,7 @@
 ---
 page_id: a1887098-e139-4f98-adf7-ff5785aec76d
 title: Customize email content
-description: "Guide for customizing email content including sender details, logo configuration, OTP email customization, and multi-language support for authentication emails."
+description: "Guide for customizing email content including sender details, logo configuration, OTP email customization, the MFA method changed security email, and multi-language support for authentication emails."
 sidebar:
   order: 4
 relatedArticles:
@@ -29,10 +29,11 @@ keywords:
   - passwordless auth
   - SMTP
   - business name
-updated: 2026-04-07
+  - email placeholders
+updated: 2026-12-07
 featured: false
 deprecated: false
-ai_summary: Guide for customizing email content including sender details, logo configuration, OTP email customization, and multi-language support for authentication emails.
+ai_summary: Guide for customizing email content including sender details, logo configuration, OTP email customization, the MFA method changed security email, and multi-language support for authentication emails.
 ---
 
 If emails are part of your authentication processes for users - for example, users receive sign-in codes via email in a passwordless process - you can customize email details, with some limitations. Core auth emails (verification, OTP, password reset) cannot be fully disabled; you can only customize who they are sent from and their content.
@@ -41,13 +42,13 @@ If emails are part of your authentication processes for users - for example, use
 
 You can add your business or brand name so it appears as the sender of emails.
 
-1. Go to **Settings > Email**.
-2. Enter your business or brand name in the **Sender** name field.
+1. Go to **Settings > Environment > Messaging > Email Sender**.
+2. Enter your business or brand name in the **Sender name** field.
 3. Select **Save**.
 
 ## Change the email sender address
 
-If you want to change the email sender address, you add your own email provider’s SMTP details. See [Customize email sender](/get-started/connect/customize-email-sender/).
+If you want to change the email sender address, you add your own email provider’s SMTP details. See [Custom email sender (SMTP)](/get-started/connect/customize-email-sender/).
 
 ## Change email logo
 
@@ -81,8 +82,45 @@ You can change the content of the OTP email if you use a [custom email sender](/
 
 1. In Kinde, go to **Design > Emails > Email content.**
 2. Select the language you want to edit. Only [languages you have selected](/design/content-customization/set-language-for-pages/) in your business are available.
-3. You can edit the subject line, body content, and disclaimer footer. Use the placeholders to personalize and define where the code appears.
+3. You can edit the subject line, body content, and disclaimer footer. Use the [placeholders](#placeholders) to personalize and define where the code appears.
 4. When you have made your changes, select **Save**. The new email content will now be sent.
+
+### Placeholders
+
+You can use these placeholders in the OTP email:
+
+| Field | Placeholders |
+| --- | --- |
+| Subject line | `${code}`, `${business_name}` |
+| Content | `${code}`, `${business_name}`, `${expiration_duration}` |
+| Disclaimer | `${business_name}` |
+
+- `${code}` is replaced with the one-time sign-in code.
+- `${business_name}` is replaced with your business or organization name, as explained below.
+- `${expiration_duration}` is replaced with how long the code is valid, for example "2 hours". It's based on your [MFA/OTP code expiration duration](/build/set-up-options/access-policies/#mfaotp-code-expiration-duration) setting, and is written in the email's language.
+
+The default content already uses `${expiration_duration}`. If you edit the content, keep the placeholder where you want the duration to appear. A duration typed as plain text, such as "2 hours", stays as typed when you change the expiration setting. The editor doesn't list `${expiration_duration}` as a placeholder for the content field, but it works there.
+
+Any other placeholder text you type in a field is sent exactly as typed.
+
+#### How `${business_name}` works with organizations
+
+If you use [organizations](/build/organizations/multi-tenancy-using-organizations/), the value of `${business_name}` depends on where the user is signing in:
+
+- If the user signs in to a specific organization (for example, your app passes an org code when it starts the auth flow), `${business_name}` is replaced with that organization's name.
+- Otherwise, it is replaced with your business name, set in **Settings > Business > Details**.
+- If the organization's name is empty, your business name is used instead.
+
+This applies in the subject line, content, and disclaimer. The organization is the one on the auth request, which is the `org_code` your app passes when it starts the auth flow.
+
+The name in the email can differ from the name on the hosted sign-in pages:
+
+- **Invitations.** When a user accepts an [invitation](/authenticate/custom-configurations/invited-user-experience/), the sign-in pages show the invited organization's name straight away. The OTP email still uses the organization on the auth request, so if your app didn't pass the invited organization's `org_code`, the email shows your business name or another organization's name.
+- **Empty organization name.** The email falls back to your business name, while the hosted sign-in pages show the empty name.
+
+<Aside>
+If you always want your own business name to appear, whichever organization the user signs in to, type the name as plain text in the template instead of using `${business_name}`.
+</Aside>
 
 ## Add sign-in code to the email subject line (passwordless auth)
 
@@ -92,6 +130,18 @@ You can include the sign-in code in the subject line of OTP emails to make it vi
 2. Select the language you want to edit. Only [languages you have selected](/design/content-customization/set-language-for-pages/) in your business are available.
 3. In the subject line field, include the `${code}` placeholder. This is where the code will appear. E.g. Enter `${code}` for access.
 4. Select **Save**.
+
+## Change the content of the MFA method changed email
+
+When a user sets up or resets a multi-factor authentication method in the [self-serve portal](/build/self-service-portal/self-serve-portal-for-users/#multi-factor-authentication), Kinde sends them a security email. It goes to their confirmed email address, or to their profile email if they don't have a confirmed one. When the method is an email method, it also goes to that method's address. You can't turn this email off.
+
+You can change its content only if you send emails through a [custom email sender](/get-started/connect/customize-email-sender/). Otherwise, Kinde sends its default text, and changes you make here are not used.
+
+1. In Kinde, go to **Design > Emails > Email content.**
+2. If you support more than one language, select your default language. This email is always sent in your environment's default language, so changes in other languages are not used.
+3. In the **Email** list, select **MFA method changed email**.
+4. Edit the subject lines, headings and content. Each has a version for when a method is added and one for when a method is removed. You can also edit the two follow-up messages (if it was the user, and if it wasn't) and the disclaimer. In the content fields, use the placeholders `${method}`, `${business_name}` and `${date}`. `${business_name}` also works in the message for when it wasn't the user.
+5. Select **Save**.
 
 ## Can password reset emails use fully custom HTML?
 

@@ -163,6 +163,8 @@ export default defineConfig({
     // Build section subfolder redirects
     "/build/applications/":
       "/build/applications/about-applications/",
+    "/build/applications/add-and-manage-applications/":
+      "/build/applications/about-applications/",
     "/build/self-service-portal/":
       "/build/self-service-portal/about-self-service-portal/",
     "/build/set-up-options/self-serve-portal-for-users/":
