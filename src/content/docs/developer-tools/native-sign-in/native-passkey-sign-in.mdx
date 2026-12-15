@@ -54,28 +54,81 @@ Use one domain throughout. A passkey belongs to the domain it was created on: yo
 
 ## Signing in
 
-Send steps 1 and 3 to `POST https://<your domain>/oauth2/authorize_challenge`, as `application/x-www-form-urlencoded`. The flow is: start, show the passkey prompt, finish, then exchange the code. Only `insufficient_authorization` continues natively. `redirect_to_web` hands the sign-in to the browser (see [Fall back to the browser](#fall-back-to-the-browser)).
+Send steps 1 and 3 to `POST https://<your domain>/oauth2/authorize_challenge`, as `application/x-www-form-urlencoded`.
 
-## 1. Start the sign-in
+The flow is:
 
-Send the parameters you would send to `/oauth2/auth`. `response_type=code` and PKCE with `S256` are required. Keep the `code_verifier` on the device for step 4.
+1. Start the auth flow
+2. Show the passkey prompt
+3. Finish the sign-in
+4. Exchange the code for tokens
+
+Only `insufficient_authorization` continues natively.
+
+`redirect_to_web` hands the sign-in to the browser (see [Fall back to the browser](#fall-back-to-the-browser)).
+
+### 1. Start the sign-in
+
+Send an HTTP `POST` request to `/oauth2/authorize_challenge` with the parameters you would send to `/oauth2/auth`. `response_type=code` and PKCE with `S256` are required. Keep the `code_verifier` on the device for step 4.
 
 ```http
 POST /oauth2/authorize_challenge
 Content-Type: application/x-www-form-urlencoded
 
-client_id=<client_id>&response_type=code&redirect_uri=myapp://callback
-&scope=openid%20profile%20email%20offline&code_challenge=<S256 challenge>
-&code_challenge_method=S256&nonce=<nonce>
+client_id=<client_id>
+&response_type=code
+&redirect_uri=myapp://callback
+&scope=openid%20profile%20email%20offline
+&code_challenge=<S256 challenge>
+&code_challenge_method=S256
+&nonce=<nonce>
 ```
 
-Supported parameters: `client_id`, `response_type`, `redirect_uri`, `scope`, `code_challenge`, `code_challenge_method`, `nonce`, `audience`, `org_code`, `lang`. Use one of the application's allowed callback URLs as `redirect_uri`.
+<Aside>
 
-- **Unsupported parameters:** `prompt`, `max_age`, `acr_values`, `request` and `request_uri` are refused with `invalid_request`.
-- **Browser-only parameters:** `connection_id`, `start_page`, `is_create_org`, `org_name`, `is_invitation` and `invitation_code` return `redirect_to_web`, because those flows need the browser.
-- **`state`:** it isn't needed and is ignored. The code comes back in the response body, and PKCE binds it to your app.
-- **Anything else** is ignored, including `login_hint`.
-- **`nonce`:** if you send one with the `openid` scope, make it at least 8 characters. A shorter one isn't checked until the token exchange (step 4), which then fails with `insufficient_entropy`, after the user has used their passkey.
+Kinde uses the `offline` scope to return a refresh token instead of `offline_access` standard in OAuth 2.0.
+
+</Aside>
+
+**Supported parameters:**
+
+- `client_id`
+- `response_type`
+- `redirect_uri`
+- `scope`
+- `code_challenge`
+- `code_challenge_method`
+- `nonce`
+- `audience`
+- `org_code`
+- `lang`
+
+Use one of the application's allowed callback URLs as `redirect_uri`.
+
+**Unsupported parameters:**
+
+- `prompt`
+- `max_age`
+- `acr_values`
+- `request`
+- `request_uri`
+
+These parameters are refused with `invalid_request`.
+
+**Browser-only parameters:**
+
+- `connection_id`
+- `start_page`
+- `is_create_org`
+- `org_name`
+- `is_invitation`
+- `invitation_code`
+
+`state` is not needed and is ignored. The code comes back in the response body, and PKCE binds it to your app.
+
+**Anything else** is ignored, including `login_hint`.
+
+**`nonce`:** if you send one with the `openid` scope, make it at least 8 characters. A shorter one isn't checked until the token exchange (step 4), which then fails with `insufficient_entropy`, after the user has used their passkey.
 
 If your app uses [DPoP](/developer-tools/native-sign-in/dpop/), send a `DPoP` proof with this request; it binds the whole sign-in to the app's key. If it uses [app attestation](/developer-tools/native-sign-in/app-attestation/), also send the `OAuth-Client-Attestation` header, here and on every request that follows.
 
@@ -99,7 +152,7 @@ The response is **HTTP 403** with `insufficient_authorization`. That is expected
 
 Treat `auth_session` as an opaque string and send it back unchanged.
 
-## 2. Run the passkey prompt
+### 2. Run the passkey prompt
 
 Pass `webauthn.publicKey` to the platform. The user picks a passkey and confirms with their device unlock.
 
@@ -140,7 +193,7 @@ let assertion: [String: Any] = [
 
 `base64URLEncoded()`, and decoding `challenge` into `challengeData`, are your own helpers: base64url uses `-` and `_` and no padding. `.preferImmediatelyAvailableCredentials` makes a user without a passkey get an error, instead of a sheet offering a passkey from a nearby device. This example covers passkeys on the device. To also accept security keys, add an `ASAuthorizationSecurityKeyPublicKeyCredentialProvider` request and handle its credential type.
 
-## 3. Finish the sign-in
+### 3. Finish the sign-in
 
 Post the resulting credential in its standard WebAuthn JSON form, with base64url-encoded fields, as `PublicKeyCredential.toJSON()` produces it.
 
@@ -148,7 +201,8 @@ Post the resulting credential in its standard WebAuthn JSON form, with base64url
 POST /oauth2/authorize_challenge
 Content-Type: application/x-www-form-urlencoded
 
-client_id=<client_id>&auth_session=<auth_session>
+client_id=<client_id>
+&auth_session=<auth_session>
 &webauthn_assertion=<URL-encoded PublicKeyCredential JSON>
 ```
 
@@ -166,9 +220,22 @@ On success the response is **HTTP 200**:
 
 If the sign-in is bound to a key, the response also has a `DPoP-Nonce` header for the code exchange.
 
-## 4. Exchange the code for tokens
+### 4. Exchange the code for tokens
 
-Call `POST /oauth2/token` with `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri` (the same as in step 1) and `client_id`, as in any PKCE flow. The tokens are the same as for a browser sign-in, including a refresh token if you asked for `offline`. To get tokens bound to the app's key, add a `DPoP` header (see [DPoP](/developer-tools/native-sign-in/dpop/)).
+Make a `POST` request to `/oauth2/token` with the following parameters: `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri` (the same as in step 1) and `client_id`, as in any PKCE flow. 
+
+```http
+POST /oauth2/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code
+&code=<code>
+&code_verifier=<code_verifier>
+&redirect_uri=<redirect_uri>
+&client_id=<client_id>
+```
+
+The tokens are the same as for a browser sign-in, including a refresh token if you asked for `offline`. To get tokens bound to the app's key, add a `DPoP` header (see [DPoP](/developer-tools/native-sign-in/dpop/)).
 
 If the sign-in was bound to a key in step 1, the code can only be exchanged with a proof from that key whose `nonce` is the `DPoP-Nonce` from step 3's response.
 
