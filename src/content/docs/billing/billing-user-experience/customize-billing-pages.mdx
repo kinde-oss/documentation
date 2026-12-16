@@ -72,7 +72,7 @@ To put a customer on a plan that is paid by card:
 
 1. Create the billing customer on a free plan. You can do this with [Create user billing customer](/kinde-apis/management/#tag/users/post/api/v1/users/{user_id}/billing_customer/), with [Create organization](/kinde-apis/management/#tag/organizations/post/api/v1/organization/) and `is_create_billing_customer`, or by letting Kinde create the customer when the user signs up.
 2. [Create a billing agreement](/kinde-apis/management/#tag/billing-agreements/post/api/v1/billing/agreements/) for the customer with the paid plan. If the request fails with `CUSTOMER_NOT_SETUP`, retry it for a few seconds.
-3. If the customer has no card on file, or their subscription has open invoices to settle, Kinde shows the **Payment details** screen the next time the user signs in. Submitting payment collects the card **and pays open due invoices** when applicable—not only stores the card for later. For an organization, this happens when a member with the `org:write:billing` permission signs in.
+3. If the customer has no card on file, Kinde shows the **Payment details** screen the next time the user signs in. Submitting payment collects the card **and pays open invoices** when applicable—not only stores the card for later. If a card is already on file and the subscription has invoices due, Kinde charges that card and shows only a notice with a **Continue** button. Open invoices on their own bring up the card form only when **Block sign-in until unpaid invoices are paid** is on, for example when the saved card is refused. For an organization, this happens when a member with the `org:write:billing` permission signs in.
 
    If the plan has a free trial, the trial starts right away, and Kinde asks for the card at the first sign-in after the [prompt near the end of the trial](/billing/billing-user-experience/free-trials/#configure-free-trials). To start the plan paid and ask at the next sign-in, send `skip_trial: true`.
 
@@ -107,9 +107,9 @@ Depending on how you choose to onboard customers, users will see up to three dif
 
    This applies in common cases such as:
 
-   - A **free trial** that has ended or is near its end, and Kinde is prompting for a card.
+   - A **free trial** that has ended, and Kinde is prompting for a card.
    - A **paid plan** assigned through the Management API, where the next sign-in collects payment.
-   - A subscription in Stripe's **`past_due`** or **`unpaid`** state. Kinde keeps that subscription and charges what is owed instead of creating a new subscription beside it and leaving old invoices open.
+   - A subscription in Stripe's **`past_due`** or **`unpaid`** state on a plan without a trial. Kinde keeps that subscription instead of creating a new subscription beside it and leaving old invoices open, and charges what is owed to the card on file. If there is no card on file, Kinde asks for one only if **Block sign-in until unpaid invoices are paid** is on.
 
    **What customers see**
 
@@ -122,7 +122,7 @@ Depending on how you choose to onboard customers, users will see up to three dif
    For automatic charges to a **saved** card, Kinde only charges invoices that are **due**:
 
    - Invoices billed to a card count as due as soon as they are unpaid.
-   - Invoices sent by email count as due once they are **past their due date**. Until then, they stay open in Stripe but are not charged to the saved card at sign-in.
+   - Invoices sent by email count as due once they are **past their due date**, or once the subscription is charged by card. Until then, they stay open in Stripe but are not charged to the saved card at sign-in.
 
    When the customer enters a **new** card on the payment form and sign-in is not blocked for unpaid invoices, Kinde may pay **all** open invoices on the subscription, including email invoices still inside their payment terms. The summary line uses **To pay today** when that applies.
 
