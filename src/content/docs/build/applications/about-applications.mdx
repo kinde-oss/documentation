@@ -1,7 +1,7 @@
 ---
 page_id: 4a46eba1-598a-4804-b669-dc96f31d2205
 title: About applications in Kinde
-description: Overview of Kinde application types—back-end web, front-end and mobile, M2M, and Device and IoT—including OAuth 2.0 flows, configuration, and management in the dashboard.
+description: Overview of Kinde application types—back-end web, front-end and mobile, M2M, Device and IoT, and AI agents and MCP—including OAuth 2.0 flows, configuration, and management in the dashboard.
 sidebar:
   order: 1
   label: About applications
@@ -35,10 +35,11 @@ keywords:
   - front-end apps
   - mobile apps
   - IoT applications
+  - AI agents and MCP
 updated: 2026-06-10
 featured: false
 deprecated: false
-ai_summary: "This page explains what Kinde applications are and how they connect products and services to Kinde for authentication and authorization. It covers four application types: Back-end web apps using the Authorization Code Flow with a client secret for server-rendered applications; Front-end and mobile apps using Authorization Code Flow with PKCE for SPAs, web browsers, and native mobile clients in untrusted environments; Machine to machine (M2M) apps using the Client Credentials grant for backend services, APIs, CLIs, and the Kinde Management API with scope-based access; and Device and IoT apps using the OAuth 2.0 Device Authorization Grant (RFC 8628) for input-limited devices like smart TVs and gaming consoles. The page lists compatible SDKs for each type, notes that Kinde does not support the Implicit Flow, and explains M2M token properties and device flow polling, audiences, and default app settings. It also walks through adding, configuring, and deleting applications in the Kinde dashboard, including app keys, callback URLs, authentication methods, tokens, sessions, and permanent deletion requirements."
+ai_summary: "This page explains what Kinde applications are and how they connect products and services to Kinde for authentication and authorization. It covers five application types: Back-end web apps using the Authorization Code Flow with a client secret for server-rendered applications; Front-end and mobile apps using Authorization Code Flow with PKCE for SPAs, web browsers, and native mobile clients in untrusted environments; Machine to machine (M2M) apps using the Client Credentials grant for backend services, APIs, CLIs, and the Kinde Management API with scope-based access; Device and IoT apps using the OAuth 2.0 Device Authorization Grant (RFC 8628) for input-limited devices like smart TVs and gaming consoles; and AI agents and MCP apps for MCP servers and other resource servers that AI agents connect to, with the number available limited by plan. The page lists compatible SDKs for each type, notes that Kinde does not support the Implicit Flow, and explains M2M token properties and device flow polling, audiences, and default app settings. It also walks through adding, configuring, and deleting applications in the Kinde dashboard, including app keys, callback URLs, authentication methods, tokens, sessions, and permanent deletion requirements."
 ---
 
 In Kinde, an application represents a product or service that connects to Kinde for authentication and authorization—such as a website, mobile app, or backend API. Each application type uses OAuth 2.0 flows to securely obtain access tokens (and, where applicable, ID tokens) that your code can use to identify users or call protected APIs.
@@ -49,6 +50,7 @@ Kinde supports the following application types:
 2. **Front-end and mobile**: For client-side web and native mobile applications, including JavaScript-based single page applications (SPAs)
 3. **Machine to machine (M2M)**: For trusted back-end services, APIs, and other systems that act on their own behalf
 4. **Device and IoT**: For devices with limited input capabilities, such as smart TVs, gaming consoles, and IoT applications
+5. **AI agents and MCP**: For MCP servers and other resource servers that AI agents connect to
 
     ![kinde application types](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/297a6959-eefe-496d-463a-6da163997300/socialsharingimage)
 
@@ -149,6 +151,12 @@ You can set a Device and IoT application as the default for device flows. If no 
 
 See [About the device authorization flow](/authenticate/device-authorization-flow/overview/) and the [quick start guide](/authenticate/device-authorization-flow/quick-start/) to implement this flow in your application.
 
+### AI agents and MCP
+
+Use for MCP servers and other resource servers that AI agents connect to. AI agents register themselves as clients of this application using Dynamic Client Registration ([RFC 7591](https://datatracker.ietf.org/doc/html/rfc7591)) and supply their own redirect URIs, so the application has no callback URLs of its own.
+
+The number of AI agents and MCP applications you can create depends on your plan, and is counted across all environments in your business.
+
 ## Manage applications
 
 ### Add an application
@@ -156,7 +164,7 @@ See [About the device authorization flow](/authenticate/device-authorization-flo
 1. Sign in to your Kinde dashboard, and select **Add application**.
 2. Alternatively, go to **Settings > Environment > Applications**. Select **Add application**.
 3. Enter a **Name** and select the **Type** of application (e.g., Back-end web). Select **Save**.
-4. Select the SDK (e.g., NextJS), select **Save**.
+4. For Back-end web and Front-end and mobile applications, select the SDK (e.g., NextJS), then select **Save**. Other application types skip this step.
 5. Configure the application by selecting **View details** on the application tile. See below for more details.
 
 ### Configure an application
@@ -206,7 +214,7 @@ Deleting an application is a destructive action which cannot be reversed. All ap
 </Aside>
 
 <Aside title="Notes on deleting an application">
-- You need **Owner** or **Admin** permissions to delete an application.
+- You need the `delete:applications` permission to delete an application. The **Owner**, **Admin**, and **Engineer** roles include it.
 - Deleting an application doesn't delete the users in the business.
 </Aside>
 
@@ -222,7 +230,12 @@ Common questions about creating and managing applications in Kinde.
 
 ### How many applications can I create in Kinde?
 
-You can create as many applications as you need within an environment. Each application gets its own Client ID and, where applicable, its own client secret.
+You can create as many applications as you need within an environment, with these exceptions:
+
+- **AI agents and MCP** applications are limited by your plan. The limit applies across all environments in your business.
+- **M2M** applications scoped to an organization are only available on plans that include them.
+
+Each application gets its own Client ID and, where applicable, its own client secret.
 
 Users who sign in through any application in the same environment share the same user pool—they are not duplicated per application. If you need fully separate user bases, use separate [environments](/build/environments/environments/) or [businesses](/build/set-up-options/run-multiple-businesses/).
 
