@@ -28,7 +28,11 @@ is_kinde() {
 }
 find_kinde() {
   local c
-  if [ -n "${KINDE_REPO:-}" ]; then echo "$KINDE_REPO"; return; fi
+  if [ -n "${KINDE_REPO:-}" ]; then
+    # Resolve a relative path now: the script changes directory below.
+    case "$KINDE_REPO" in /*) echo "$KINDE_REPO" ;; *) echo "$PWD/$KINDE_REPO" ;; esac
+    return
+  fi
   for c in "$SELF_TOP" "$CALLER_TOP" \
            "${SELF_TOP:+$(dirname "$SELF_TOP")/kinde}" \
            "${CALLER_TOP:+$(dirname "$CALLER_TOP")/kinde}" \
@@ -43,12 +47,18 @@ KINDE_REPO=$(find_kinde)
 # .tool-versions) can't print warnings into the report.
 cd "${TMPDIR:-/tmp}"
 
+# Scratch files: PR metadata and patches go through files, not arguments,
+# because a large PR's patches can exceed the OS argument limit.
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+META="$WORK/meta.json"
+FILES="$WORK/files.json"
+TREE="$WORK/kinde-tree"
+
 # Run gh quietly: its stderr hints only show when the command fails.
 q() {
-  local err out
-  err=$(mktemp)
-  if ! out=$("$@" 2>"$err"); then cat "$err" >&2; rm -f "$err"; return 1; fi
-  rm -f "$err"
+  local err="$WORK/err" out
+  if ! out=$("$@" 2>"$err"); then cat "$err" >&2; return 1; fi
   printf '%s\n' "$out"
 }
 
@@ -81,12 +91,14 @@ fi
 echo
 
 if [ ${#PRS[@]} -eq 0 ]; then
-  while IFS= read -r n; do PRS+=("$n"); done < <(
-    q gh pr list --repo "$REPO" --state open --limit 200 --json number,isDraft,labels \
+  # Capture first so a failed lookup stops the script instead of looking like
+  # an empty queue (process substitution would hide the exit status).
+  FOUND=$(q gh pr list --repo "$REPO" --state open --limit 200 --json number,isDraft,labels \
     | jq -r --argjson all "$ALL" '
         .[] | select(.isDraft | not)
         | ([.labels[].name | select(test("^lv[1-5]$"))] | length) as $n
         | select($all == 1 or $n != 1) | .number' | sort -n)
+  while IFS= read -r n; do [ -z "$n" ] || PRS+=("$n"); done <<<"$FOUND"
   if [ ${#PRS[@]} -eq 0 ]; then
     echo "No open PRs need a review level."
     exit 0
@@ -96,10 +108,11 @@ if [ ${#PRS[@]} -eq 0 ]; then
 fi
 
 for N in "${PRS[@]}"; do
-  META=$(q gh pr view "$N" --repo "$REPO" --json number,title,url,author,body,labels,isDraft,state)
-  FILES=$(q gh api --paginate "repos/$REPO/pulls/$N/files?per_page=100" --jq '.[]' | jq -s -c .)
+  q gh pr view "$N" --repo "$REPO" --json number,title,url,author,body,labels,isDraft,state,headRefOid >"$META"
+  q gh api --paginate "repos/$REPO/pulls/$N/files?per_page=100" --jq '.[]' | jq -s -c . >"$FILES"
 
-  jq -rn --argjson m "$META" --argjson f "$FILES" '
+  jq -rn --slurpfile M "$META" --slurpfile F "$FILES" '
+    $M[0] as $m | $F[0] as $f |
     def docpage: test("^src/content/docs/.*\\.mdx?$");
     def sdkpage: test("^src/content/docs/developer-tools/sdks/");
     def lines($re): [(.patch // "") | split("\n")[] | select(test($re))];
@@ -143,6 +156,7 @@ for N in "${PRS[@]}"; do
        else "none (no files)" end) as $hint
     | "== PR #\($m.number): \($m.title)",
       "url: \($m.url)",
+      "head: \($m.headRefOid)",
       "author: \($m.author.login)   state: \($m.state)\(if $m.isDraft then " (draft)" else "" end)",
       "labels: \(if ($labels | length) > 0 then ($labels | join(", ")) else "(none)" end)",
       "current level: \(if ($lvs | length) == 0 then "none" elif ($lvs | length) == 1 then $lvs[0] else "SEVERAL: \($lvs | join(", "))" end)",
@@ -154,7 +168,8 @@ for N in "${PRS[@]}"; do
       "body: \(($m.body // "") | gsub("<!--[\\s\\S]*?-->"; "") | gsub("\\s+"; " ") | .[0:500] | if . == "" or . == " " then "(empty)" else . end)"'
 
   # Evidence for product-code-checked: what the PR cites, and whether it holds.
-  EVID=$(jq -c -n --argjson m "$META" --argjson f "$FILES" '
+  EVID=$(jq -c -n --slurpfile M "$META" --slurpfile F "$FILES" '
+    $M[0] as $m | $F[0] as $f |
     ($m.body // "" | gsub("<!--[\\s\\S]*?-->"; "")) as $b
     | {
         paths: ([$b | scan("`((?:app|tools|server|packages)/[A-Za-z0-9_./\\[\\]-]+|[A-Za-z0-9_./-]+\\.(?:roast|go|sql))`")[0]]
@@ -180,11 +195,13 @@ for N in "${PRS[@]}"; do
   UI=$(jq -r '.ui[]' <<<"$EVID")
   if [ "$KINDE_OK" = 1 ]; then
     if [ -n "$CPATHS" ]; then
-      [ -n "${TREE:-}" ] || TREE=$(git -C "$KINDE_REPO" ls-tree -r --name-only origin/master)
+      [ -s "$TREE" ] || git -C "$KINDE_REPO" ls-tree -r -t --name-only origin/master >"$TREE"
       n=0; ok=0; miss=""
       while IFS= read -r pth; do
         n=$((n+1))
-        if grep -qF -- "${pth%/}" <<<"$TREE"; then ok=$((ok+1)); else miss="$miss $pth"; fi
+        # Whole path segments only: the exact path or folder, or a bare file
+        # name cited without its folder. Not a prefix of a longer name.
+        if awk -v p="${pth%/}" '$0 == p || substr($0, length($0) - length(p)) == "/" p { f = 1; exit } END { exit !f }' "$TREE"; then ok=$((ok+1)); else miss="$miss $pth"; fi
       done <<<"$CPATHS"
       echo "  cited files: $ok/$n found in kinde${miss:+; missing:$miss}"
     else
@@ -201,9 +218,8 @@ for N in "${PRS[@]}"; do
       echo "  cited commits: none"
     fi
     if [ -n "$UI" ]; then
-      pat=$(mktemp); printf '%s\n' "$UI" >"$pat"
+      pat="$WORK/ui-terms"; printf '%s\n' "$UI" >"$pat"
       hits=$(git -C "$KINDE_REPO" grep -h -o -F -f "$pat" origin/master -- app 2>/dev/null | sort -u || true)
-      rm -f "$pat"
       n=0; ok=0; miss=""
       while IFS= read -r u; do
         n=$((n+1))

@@ -47,7 +47,11 @@ It needs `gh` (signed in, with access to the repo), `jq` and `git`.
 - `--all`: with no numbers, also include PRs that already have one level, to audit them.
 - `--repo`: defaults to `kinde-oss/documentation`.
 
-The script only reads. For each PR it prints the files (status, +/- lines), the
+Set `R` to the repo the facts came from, `kinde-oss/documentation` unless you
+passed `--repo`, and use it for every later command: the diff, the label
+changes and the final check. Never mix reports from two repos in one proposal.
+
+The script only reads. For each PR it prints the head commit, the files (status, +/- lines), the
 number of doc pages, new pages, SDK pages, heading, step, image and link lines
 changed, third-party products mentioned, the current labels, the start of the
 PR body and a **starting point** level. The starting point is a mechanical hint.
@@ -70,7 +74,7 @@ cited commits are missing from it, tell the user to run
 the block lists the references without checking them, and the label can't be
 proposed.
 
-Read the diff (`gh pr diff N --repo kinde-oss/documentation`) whenever the facts
+Read the diff (`gh pr diff N --repo "$R"`) whenever the facts
 alone don't settle it. Usually that means lv1 vs lv2, lv1 vs lv3, or whether a
 third-party product mention means the reader has to follow that product's own
 console. Skip the full diff for PRs over ~500 lines and judge from the facts,
@@ -122,8 +126,11 @@ pages render or navigate, and explain why.
 ### How `product-code-checked` affects the level
 
 The handbook says a PR checked against the product code usually becomes lv1,
-because only its language needs review. When the PR has the label, or will get
-it in step 3:
+because only its language needs review. That applies only when step 3 finds
+the label supported: it reads **keep** or **add**. An existing label that the
+evidence doesn't support (**remove?**) never lowers the level. Pick the level
+as if the label weren't there, whether or not the user keeps it. When the label
+is supported:
 
 - **Changes to existing pages about the Kinde product:** propose lv1, and say
   the label is why.
@@ -217,32 +224,49 @@ offer **Apply all as proposed (Recommended)**, **Let me change some first** and
 **Cancel**. If the user picks a change, take their edits as free text ("891 lv1,
 898 lv5, 879 urgent, 892 no product-code") and show the final list once more
 before applying. If they decline a product-code label that the level depended
-on, put the level back up (usually lv2).
+on, or it ends up off for any reason, put the level back up (usually lv2).
+Recompute the level from the final label decisions before applying.
 
 Leave a PR that already has exactly one level alone unless the user named it or
 asked for an audit (`--all`). Even then, change the level only when they confirm.
 
 ## 5. Apply
 
-For each confirmed PR, add the new labels, then remove any other lv label so the
-PR ends with exactly one:
+The user confirmed labels for the PR as it was when the script ran. Before
+writing anything, check that it hasn't changed since:
 
 ```bash
-R=kinde-oss/documentation
-gh api -X POST "repos/$R/issues/$N/labels" -f 'labels[]=lv2' --silent
-# for each other lv label on the PR, and only those:
-gh api -X DELETE "repos/$R/issues/$N/labels/lv5" --silent
+gh pr view "$N" --repo "$R" --json headRefOid,labels \
+  --jq '{head: .headRefOid, labels: [.labels[].name]}'
 ```
 
-Add `product-code-checked` the same way when it was confirmed, and remove it
-with the DELETE call only when the user agreed to remove it. Add `urgent` only
+If the head commit differs from the `head:` line in the facts, new commits
+arrived after the assessment. Skip that PR, re-run the script for it, and ask
+again. If its labels changed (someone else set a level or the product-code
+label), skip it and show the user the new labels before doing anything else.
+
+For each PR that still matches, add all the new labels in **one** call, so a
+level that depends on `product-code-checked` is never written without it. Then
+remove any other lv label so the PR ends with exactly one:
+
+```bash
+# R is the repo from step 1. Add every confirmed label together, for example:
+gh api -X POST "repos/$R/issues/$N/labels" \
+  -f 'labels[]=lv1' -f 'labels[]=product-code-checked' --silent
+# Only once that succeeds, for each other lv label on the PR, and only those:
+gh api -X DELETE "repos/$R/issues/$N/labels/lv2" --silent
+```
+
+If the add fails, change nothing else on that PR and report the error. Remove
+`product-code-checked` with the DELETE call only when the user agreed to remove
+it. Add `urgent` only
 when the user said so. Use the REST calls rather than `gh pr edit --add-label`, which can fail
 on repos with classic project boards. Don't remove labels that aren't lv
 labels, and don't comment on the PR, review it, request reviewers or ping
 anyone.
 
 Afterwards, re-read the labels
-(`gh pr view N --repo $R --json labels --jq '[.labels[].name]'`) and report what
+(`gh pr view N --repo "$R" --json labels --jq '[.labels[].name]'`) and report what
 was applied, linking each PR. Mention any PR that still has no level or more
 than one, any PR where you held back `product-code-checked` and what it would
 need, and any call that failed, with its error.
