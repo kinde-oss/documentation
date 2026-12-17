@@ -200,11 +200,17 @@ for N in "${PRS[@]}"; do
       while IFS= read -r pth; do
         n=$((n+1))
         # Whole path segments only, never a prefix of a longer name. Exit 0:
-        # the exact path or folder. Exit 2: only its trailing segments match,
-        # as for a bare file name cited without its folder, so it may be a
-        # different file with the same name.
+        # the exact path or folder. A path that starts at a top-level kinde
+        # folder (app/...) must match exactly. Exit 2: a bare file name or
+        # partial path whose trailing segments match, so it may be a
+        # different file with the same name. Exit 1: not found.
         rc=0
-        awk -v p="${pth%/}" '$0 == p { e = 1; exit } substr($0, length($0) - length(p)) == "/" p { s = 1 } END { exit e ? 0 : (s ? 2 : 1) }' "$TREE" || rc=$?
+        awk -v p="${pth%/}" '
+          BEGIN { top = (i = index(p, "/")) ? substr(p, 1, i - 1) : "" }
+          $0 == p { e = 1; exit }
+          top != "" && $0 == top { full = 1 }
+          substr($0, length($0) - length(p)) == "/" p { s = 1 }
+          END { exit e ? 0 : (s && !full ? 2 : 1) }' "$TREE" || rc=$?
         case $rc in
           0) ok=$((ok+1)) ;;
           2) ok=$((ok+1)); byname="$byname $pth" ;;
