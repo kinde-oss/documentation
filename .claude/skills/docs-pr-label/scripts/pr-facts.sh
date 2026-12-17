@@ -196,14 +196,22 @@ for N in "${PRS[@]}"; do
   if [ "$KINDE_OK" = 1 ]; then
     if [ -n "$CPATHS" ]; then
       [ -s "$TREE" ] || git -C "$KINDE_REPO" ls-tree -r -t --name-only origin/master >"$TREE"
-      n=0; ok=0; miss=""
+      n=0; ok=0; miss=""; byname=""
       while IFS= read -r pth; do
         n=$((n+1))
-        # Whole path segments only: the exact path or folder, or a bare file
-        # name cited without its folder. Not a prefix of a longer name.
-        if awk -v p="${pth%/}" '$0 == p || substr($0, length($0) - length(p)) == "/" p { f = 1; exit } END { exit !f }' "$TREE"; then ok=$((ok+1)); else miss="$miss $pth"; fi
+        # Whole path segments only, never a prefix of a longer name. Exit 0:
+        # the exact path or folder. Exit 2: only its trailing segments match,
+        # as for a bare file name cited without its folder, so it may be a
+        # different file with the same name.
+        rc=0
+        awk -v p="${pth%/}" '$0 == p { e = 1; exit } substr($0, length($0) - length(p)) == "/" p { s = 1 } END { exit e ? 0 : (s ? 2 : 1) }' "$TREE" || rc=$?
+        case $rc in
+          0) ok=$((ok+1)) ;;
+          2) ok=$((ok+1)); byname="$byname $pth" ;;
+          *) miss="$miss $pth" ;;
+        esac
       done <<<"$CPATHS"
-      echo "  cited files: $ok/$n found in kinde${miss:+; missing:$miss}"
+      echo "  cited files: $ok/$n found in kinde${miss:+; missing:$miss}${byname:+; matched by name only, check the folder:$byname}"
     else
       echo "  cited files: none"
     fi

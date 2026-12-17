@@ -167,7 +167,9 @@ product code evidence:
   verified against the Kinde product code or repo. "SDK source" is tracked
   separately because SDK code isn't the product code.
 - **cited files / commits:** the kinde repo paths and commit SHAs the
-  description quotes, and how many exist in the local clone.
+  description quotes, and how many exist in the local clone. A path cited
+  without its full folder can only be matched by name. The script lists it as
+  **matched by name only**: open it and check it's the file the PR means.
 - **bold UI terms:** the bold button, menu, page and setting names the PR adds,
   split into steps for paths like "Settings > Billing". It also counts how many
   appear in the kinde `app/` code, including translation strings in
@@ -247,29 +249,41 @@ arrived after the assessment. Skip that PR, re-run the script for it, and ask
 again. If its labels changed (someone else set a level or the product-code
 label), skip it and show the user the new labels before doing anything else.
 
-For each PR that still matches, add all the new labels in **one** call, so a
-level that depends on `product-code-checked` is never written without it. Then
-remove any other lv label so the PR ends with exactly one:
+For each PR that still matches, write in this order:
+
+1. If the user agreed to remove `product-code-checked`, remove it first. An
+   unsupported verification claim is the worst label to leave behind if the
+   run stops partway, and the level never depends on it (step 2).
+2. Add all the new labels in **one** call, so a level that depends on
+   `product-code-checked` is never written without it. The response lists the
+   PR's labels. Check that every label you added is in it.
+3. Only then remove any other lv label, so the PR ends with exactly one.
 
 ```bash
-# R is the repo from step 1. Add every confirmed label together, for example:
+# R is the repo from step 1.
+# 1. Only when the user agreed to remove it:
+gh api -X DELETE "repos/$R/issues/$N/labels/product-code-checked" --silent
+# 2. Every confirmed label together, for example:
 gh api -X POST "repos/$R/issues/$N/labels" \
-  -f 'labels[]=lv1' -f 'labels[]=product-code-checked' --silent
-# Only once that succeeds, for each other lv label on the PR, and only those:
+  -f 'labels[]=lv1' -f 'labels[]=product-code-checked' --jq '[.[].name]'
+# 3. For each other lv label on the PR, and only those:
 gh api -X DELETE "repos/$R/issues/$N/labels/lv2" --silent
 ```
 
-If the add fails, change nothing else on that PR and report the error. Remove
-`product-code-checked` with the DELETE call only when the user agreed to remove
-it. Add `urgent` only
+If the add fails, or its response is missing a label you added (for example
+the repo has no such label), stop: leave the old level in place, change
+nothing else on that PR and report it. Remove `product-code-checked` only when
+the user agreed to. Add `urgent` only
 when the user said so. Use the REST calls rather than `gh pr edit --add-label`, which can fail
 on repos with classic project boards. Don't remove labels that aren't lv
 labels, and don't comment on the PR, review it, request reviewers or ping
 anyone.
 
-Afterwards, re-read the labels
-(`gh pr view N --repo "$R" --json labels --jq '[.labels[].name]'`) and report what
-was applied, linking each PR. Mention any PR that still has no level or more
+Afterwards, re-read the head commit and labels with the same `gh pr view`
+call as the check above, and report what was applied, linking each PR. If the
+head commit moved while you were writing, say so: the labels landed on a newer
+revision than the one assessed, so `product-code-checked` and the level need a
+fresh look. Mention any PR that still has no level or more
 than one, any PR where you held back `product-code-checked` and what it would
 need, and any call that failed, with its error.
 
