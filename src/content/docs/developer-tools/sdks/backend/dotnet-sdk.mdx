@@ -1,9 +1,11 @@
 ---
 page_id: faa70a38-f043-4328-8787-c7fe8857fbc8
 title: .NET SDK
-description: "Guide to using the Kinde .NET SDK for integrating with the Management API, including installation, configuration, and API calls for user and organization management."
+description: "Guide to the Kinde .NET SDK, covering Management API calls with machine-to-machine apps, user sign-in with ASP.NET Core or the SDK's PKCE flow, token claims, feature flags, self-serve portal links and invitation links."
 sidebar:
   order: 8
+tableOfContents:
+  maxHeadingLevel: 3
 relatedArticles:
   - ab197622-210b-48a1-a32b-39ac51a5a539
   - 7d8325e2-7c7a-4fc6-9da7-969086fb947d
@@ -34,88 +36,565 @@ keywords:
   - openid connect
   - machine to machine
   - kinde client
-updated: 2026-04-13
+  - pkce
+  - feature flags
+updated: 2026-12-09
 featured: false
 deprecated: false
-ai_summary: Guide to using the Kinde .NET SDK for integrating with the Management API, including installation, configuration, and API calls for user and organization management.
+ai_summary: Guide to the Kinde .NET SDK, covering Management API calls with machine-to-machine apps, user sign-in with ASP.NET Core or the SDK's PKCE flow, token claims, feature flags, self-serve portal links and invitation links.
 ---
 
 {/* @case-police-ignore Api */}
 {/* @case-police-ignore Mvc */}
 {/* @case-police-ignore Html */}
 
-Kinde auth can be integrated into your application without the need for an SDK. Follow the appropriate guide to secure your API or use OpenID Connect to secure your web application:
+The Kinde .NET SDK lets your .NET back end call the Kinde Management API, sign users in, and read the claims, permissions and feature flags in their tokens. The package is [Kinde.SDK on NuGet](https://www.nuget.org/packages/Kinde.SDK) and the source is in the [kinde-dotnet-sdk repository](https://github.com/kinde-oss/kinde-dotnet-sdk).
+
+You don't need the SDK to sign users in to an ASP.NET Core app or to protect an API. ASP.NET Core's built-in OpenID Connect and JWT bearer handlers work with Kinde directly:
 
 - [Integrate with ASP.NET based APIs](/developer-tools/your-apis/dotnet-based-apis/)
-- [Integrate with ASP.NET using Open ID Connect](/developer-tools/guides/dotnet-open-id-connect/)
-
-The Kinde .NET SDK allows developers to quickly and securely call the Kinde Management API. The Kinde SDK is available from the Nuget package repository at [https://www.nuget.org/packages/Kinde.SDK](https://www.nuget.org/packages/Kinde.SDK)
+- [Integrate with ASP.NET using OpenID Connect](/developer-tools/guides/dotnet-open-id-connect/)
+- [.NET starter kit](https://github.com/kinde-starter-kits/dotnet-starter-kit), an ASP.NET Core MVC app that uses OpenID Connect
 
 ## Before you begin
 
-- Kinde .NET SDK supports .NET 6.0+
-- If you haven’t already got a Kinde account, [register for free here](https://app.kinde.com/register) (no credit card required). Registering gives you a Kinde domain, which you need to get started, e.g. `yourapp.kinde.com`.
-- Create a [machine to machine application for Kinde Management API access](/developer-tools/kinde-api/connect-to-kinde-api/).
+- The SDK targets .NET 8 and .NET 10. Your project needs .NET 8.0 or later.
+- If you haven't already got a Kinde account, [register for free here](https://app.kinde.com/register) (no credit card required). Registering gives you a Kinde domain, which you need to get started, e.g. `yourapp.kinde.com`.
+- To call the Management API, create a [machine-to-machine application for Kinde Management API access](/developer-tools/kinde-api/connect-to-kinde-api/).
+- To sign users in, create a **Back-end web** application in Kinde and copy its [application keys](/get-started/connect/getting-app-keys/).
 
-## Add packages to your application
+## Install the SDK
 
-Use `Dotnet CLI` or `NuGet CLI` to add packages in your project.
-
-Dotnet CLI:
+Add the package with the .NET CLI:
 
 ```bash
 dotnet add package Kinde.SDK
 ```
 
-NuGet:
+Or from the Package Manager Console in Visual Studio:
 
 ```bash
-NuGet\Install-Package Kinde.SDK
+Install-Package Kinde.SDK
 ```
 
-This command is intended to be used within the Package Manager Console in Visual Studio, as it uses the NuGet module's version of Install-Package.
+Or add a package reference to your `.csproj` file:
 
-## Configure API client
-
-Create and authorize a new client:
-
-```csharp
-var client = new KindeClient(new ApplicationConfiguration("<your-kinde-domain>", "", ""), new KindeHttpClient());
-await client.Authorize(new ClientCredentialsConfiguration("<your-client-id>", "", "<your-client-secret>", "https://<your-kinde-domain>/api"));
+```xml
+<PackageReference Include="Kinde.SDK" Version="2.6.0" />
 ```
 
-Replacing `<your-kinde-domain>` with your Kinde domain, `<your-client-id>` and `<your-client-secret>` with your machine to machine app keys.
+## Call the Kinde Management API
 
-## Call management API
+The Management API client authenticates with the client credentials of a machine-to-machine (M2M) application.
 
-The client can be used to call the management API. For example, listing users:
+### Authorize a machine-to-machine client
+
+Create a `KindeClient` and authorize it with your M2M application's keys:
 
 ```csharp
+using Kinde.Api;
+using Kinde.Api.Client;
+using Kinde.Api.Models.Configuration;
+
+var client = new KindeClient(
+    new ApplicationConfiguration("https://<your_kinde_subdomain>.kinde.com", "", ""),
+    new KindeHttpClient());
+
+await client.Authorize(new ClientCredentialsConfiguration(
+    "<your_m2m_client_id>",
+    "",
+    "<your_m2m_client_secret>",
+    "https://<your_kinde_subdomain>.kinde.com/api"));
+```
+
+`ClientCredentialsConfiguration` takes its arguments in this order:
+
+| Argument       | Value                                                                                        |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| `clientId`     | The M2M application's client ID                                                              |
+| `scope`        | Leave empty. Kinde issues the scopes you granted the M2M application for the Management API. |
+| `clientSecret` | The M2M application's client secret                                                          |
+| `audience`     | `https://<your_kinde_subdomain>.kinde.com/api`                                               |
+
+Always pass the full domain, including `https://`. The SDK builds endpoint URLs such as `/oauth2/token` from it.
+
+If Kinde rejects the credentials, `Authorize` throws a `KindeAuthenticationException`.
+
+### Make API calls
+
+Pass the authorized client to any API class in the `Kinde.Api.Api` namespace. The API class sends the client's access token with each request. For example, to list users:
+
+```csharp
+using Kinde.Api.Api;
+
 var usersApi = new UsersApi(client);
 var users = await usersApi.GetUsersAsync();
+
 foreach (var user in users.Users)
 {
     Console.WriteLine($"Id: {user.Id}, Email: {user.Email}, Name: {user.FirstName} {user.LastName}.");
 }
 ```
 
-Note this requires the `read:users` scope to be added to the API in the machine to machine application in Kinde.
+This needs the `read:users` scope on the Management API in your M2M application.
 
-An example of creating an organization then renaming it:
+To create an organization and then rename it:
 
 ```csharp
+using Kinde.Api.Api;
+using Kinde.Api.Model;
+
 var orgApi = new OrganizationsApi(client);
 var newOrg = await orgApi.CreateOrganizationAsync(new CreateOrganizationRequest("My new organization"));
 
-var response = await orgApi.UpdateOrganizationAsync(newOrg.Organization.Code, new UpdateOrganizationRequest()
+await orgApi.UpdateOrganizationAsync(
+    newOrg.Organization.Code,
+    updateOrganizationRequest: new UpdateOrganizationRequest { Name = "A different name" });
+```
+
+This needs the `create:organizations` and `update:organizations` scopes.
+
+For every available endpoint, see the [Kinde Management API specification](/kinde-apis/management/).
+
+### Keep the token fresh
+
+API classes send whatever access token the client currently holds. They don't renew it. In a long-running service, call `GetToken()` before a batch of API calls. If the token has expired, `GetToken()` requests a new one with your client credentials.
+
+```csharp
+await client.GetToken();
+var users = await usersApi.GetUsersAsync();
+```
+
+## Sign users in with ASP.NET Core
+
+For ASP.NET Core web apps, use the framework's OpenID Connect handler. This is how the [.NET starter kit](https://github.com/kinde-starter-kits/dotnet-starter-kit) signs users in, and it doesn't need the Kinde SDK.
+
+Install the handler:
+
+```bash
+dotnet add package Microsoft.AspNetCore.Authentication.OpenIdConnect
+```
+
+Configure it in `Program.cs`:
+
+```csharp
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddAuthentication(options =>
+    {
+        options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.DefaultChallengeScheme = OpenIdConnectDefaults.AuthenticationScheme;
+    })
+    .AddCookie()
+    .AddOpenIdConnect(options =>
+    {
+        options.Scope.Add("email");
+        options.Events.OnRedirectToIdentityProvider = context =>
+        {
+            // Show the sign-up screen when the sign-up action asks for it
+            if (context.Properties.Parameters.ContainsKey("register"))
+            {
+                context.ProtocolMessage.Prompt = "create";
+            }
+            return Task.CompletedTask;
+        };
+    });
+
+builder.Services.AddControllersWithViews();
+
+var app = builder.Build();
+
+app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapDefaultControllerRoute();
+
+app.Run();
+```
+
+Add your application keys to `appsettings.json`:
+
+```json
 {
-    Name = "A different name
+  "Authentication": {
+    "Schemes": {
+      "OpenIdConnect": {
+        "Authority": "https://<your_kinde_subdomain>.kinde.com",
+        "ClientId": "<your_client_id>",
+        "ClientSecret": "<your_client_secret>",
+        "MapInboundClaims": false,
+        "ResponseType": "code",
+        "SignedOutRedirectUri": "/"
+      }
+    }
+  }
+}
+```
+
+In Kinde, add `https://localhost:<port>/signin-oidc` as an allowed callback URL and `https://localhost:<port>/signout-callback-oidc` as an allowed logout redirect URL. The OpenID Connect handler serves both routes.
+
+Add sign-in, sign-up and sign-out actions to a controller:
+
+```csharp
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+public class AccountController : Controller
+{
+    // [Authorize] sends signed-out users to Kinde, then back here
+    [Authorize]
+    public IActionResult Login() => RedirectToAction("Index", "Home");
+
+    public async Task SignUp()
+    {
+        var properties = new AuthenticationProperties { RedirectUri = "/" };
+        properties.Parameters.Add("register", true);
+        await HttpContext.ChallengeAsync(OpenIdConnectDefaults.AuthenticationScheme, properties);
+    }
+
+    public async Task Logout()
+    {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        await HttpContext.SignOutAsync(OpenIdConnectDefaults.AuthenticationScheme);
+    }
+}
+```
+
+Read the user's details from the claims principal, for example `User.FindFirst("email")?.Value`. To restrict pages by permission or role, see [Manage authorization with policies](/developer-tools/guides/dotnet-open-id-connect/#manage-authorization-with-policies).
+
+## Sign users in with the SDK
+
+The SDK also has its own authorization code flow with PKCE. Use it when you want a `KindeClient` that holds the user's tokens, for example to use the [token helpers](#read-user-details-and-claims) or [generate self-serve portal links](#link-to-the-self-serve-portal).
+
+<Aside type="warning">
+
+Each `new KindeClient(...)` resets the store the SDK uses to match sign-in callbacks. If your app creates another `KindeClient` between a user's `Authorize` call and their callback, for example for a second user who starts signing in, the first sign-in doesn't complete. For web apps with many concurrent users, use the [ASP.NET Core OpenID Connect handler](#sign-users-in-with-aspnet-core).
+
+</Aside>
+
+### Set up your URLs
+
+In your Kinde application, add your callback route (for example `https://localhost:5001/auth/callback`) as an allowed callback URL. Add the page users return to after signing out (for example `https://localhost:5001`) as an allowed logout redirect URL.
+
+### Create a client for each session
+
+The SDK keeps the sign-in state in the `KindeClient` instance, so each user session needs its own client. `KindeClientFactory` caches one client per key:
+
+```csharp
+using Kinde.Api;
+using Kinde.Api.Client;
+using Kinde.Api.Models.Configuration;
+
+var config = new ApplicationConfiguration(
+    domain: "https://<your_kinde_subdomain>.kinde.com",
+    replyUrl: "https://localhost:5001/auth/callback",
+    logoutUrl: "https://localhost:5001");
+
+KindeClient client = KindeClientFactory.Instance.GetOrCreate(sessionId, config);
+```
+
+The factory creates each client with a `KindeHttpClient`. If you construct a `KindeClient` yourself for this flow, pass a `KindeHttpClient`, not a plain `HttpClient`. `Authorize` checks that Kinde responds to the sign-in request with a redirect. A plain `HttpClient` follows that redirect, so the check fails and `Authorize` throws.
+
+### Complete example
+
+This ASP.NET Core controller signs users in, handles the callback and signs them out. It stores a session key with ASP.NET Core session state, so add `builder.Services.AddSession()` and `app.UseSession()` to `Program.cs`.
+
+```csharp
+using Kinde.Api;
+using Kinde.Api.Client;
+using Kinde.Api.Models.Configuration;
+using Microsoft.AspNetCore.Mvc;
+
+public class AuthController : Controller
+{
+    private static readonly ApplicationConfiguration KindeConfig = new(
+        domain: "https://<your_kinde_subdomain>.kinde.com",
+        replyUrl: "https://localhost:5001/auth/callback",
+        logoutUrl: "https://localhost:5001");
+
+    private static PKCES256Configuration SignInConfig() => new(
+        clientId: "<your_client_id>",
+        scope: "openid profile email offline",
+        clientSecret: "<your_client_secret>",
+        audience: "");
+
+    private string SessionKey()
+    {
+        var key = HttpContext.Session.GetString("kinde_client");
+        if (key == null)
+        {
+            key = Guid.NewGuid().ToString("N");
+            HttpContext.Session.SetString("kinde_client", key);
+        }
+        return key;
+    }
+
+    private KindeClient GetClient() => KindeClientFactory.Instance.GetOrCreate(SessionKey(), KindeConfig);
+
+    public async Task<IActionResult> Login()
+    {
+        var client = GetClient();
+        await client.Authorize(SignInConfig());
+        return Redirect(await client.GetRedirectionUrl(SessionKey()));
+    }
+
+    public async Task<IActionResult> Register()
+    {
+        var client = GetClient();
+        await client.Register(SignInConfig());
+        return Redirect(await client.GetRedirectionUrl(SessionKey()));
+    }
+
+    public IActionResult Callback(string code, string state)
+    {
+        KindeClient.OnCodeReceived(code, state);
+        return GetClient().IsAuthenticated ? RedirectToAction("Index", "Home") : Unauthorized();
+    }
+
+    public async Task<IActionResult> Logout()
+    {
+        var key = SessionKey();
+        var client = GetClient();
+        if (!client.IsAuthenticated)
+        {
+            return RedirectToAction("Index", "Home");
+        }
+
+        var logoutUrl = await client.Logout();
+        KindeClientFactory.Instance.Remove(key);
+        HttpContext.Session.Remove("kinde_client");
+        return Redirect(logoutUrl);
+    }
+}
+```
+
+How the flow works:
+
+1. `Authorize` (or `Register`, which opens the sign-up screen) prepares a sign-in request. The SDK generates its own `state` value and PKCE code verifier.
+2. `GetRedirectionUrl` returns the Kinde sign-in URL. The SDK doesn't use the argument you pass, because it already holds the state.
+3. Kinde redirects the user back to your callback with `code` and `state` query parameters. `KindeClient.OnCodeReceived(code, state)` finds the client waiting for that `state` and exchanges the code for tokens.
+4. `Logout` clears the client's tokens and returns the Kinde logout URL, which ends the user's Kinde session and sends them to `logoutUrl`.
+
+Include `offline` in the scope to get a refresh token. The SDK then refreshes the access token in the background before it expires.
+
+### Sign-in options
+
+Set these properties on `PKCES256Configuration` to change what Kinde shows the user:
+
+| Property               | Effect                                                                    |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `IsCreateOrganization` | Starts the flow for the user to create a new organization                 |
+| `OrganizationId`       | Signs the user in to the organization with this code (sent as `org_code`) |
+| `PlanInterest`         | Preselects a billing plan on sign-up. Only sent with `Register`.          |
+| `PricingTableKey`      | Shows a specific pricing table on sign-up. Only sent with `Register`.     |
+
+For example, to have a new user sign up and create an organization:
+
+```csharp
+await client.Register(new PKCES256Configuration(
+    clientId: "<your_client_id>",
+    scope: "openid profile email offline",
+    clientSecret: "<your_client_secret>",
+    audience: "")
+{
+    IsCreateOrganization = true
+});
+
+return Redirect(await client.GetRedirectionUrl(sessionKey));
+```
+
+To sign users in to a specific organization, set `OrganizationId = "<org_code>"` and call `Authorize` instead.
+
+## Read user details and claims
+
+After a user signs in with the SDK flow, the `KindeClient` reads their details, permissions, organizations and feature flags from the access and ID tokens. None of these methods make a network call.
+
+```csharp
+if (client.IsAuthenticated)
+{
+    var user = client.GetUserDetails();
+    Console.WriteLine($"{user.Id} {user.GivenName} {user.FamilyName} {user.Email} {user.Picture}");
+}
+```
+
+Call these methods only on a signed-in client. On a client without user tokens, `GetUserDetails` throws a `NullReferenceException`. A machine-to-machine client has no user, so it has no user details.
+
+### User details
+
+`GetUserDetails()` returns a `KindeUserDetail` with these properties, read from the ID token:
+
+| Property     | Description                   |
+| ------------ | ----------------------------- |
+| `Id`         | The user's Kinde ID (`sub`)   |
+| `GivenName`  | The user's first name         |
+| `FamilyName` | The user's last name          |
+| `Email`      | The user's email address      |
+| `Picture`    | The URL of the user's picture |
+
+### Claims
+
+`GetClaim` returns a `KindeClaim` with `Name` and `Value`, or `null` if the token doesn't have the claim. It reads the access token unless you pass `"id_token"`:
+
+```csharp
+var orgCode = client.GetClaim("org_code")?.Value;
+var email = client.GetClaim("email", "id_token")?.Value;
+```
+
+### Permissions
+
+```csharp
+// All permissions in the current organization
+var permissions = client.GetPermissions()?.Permissions;
+
+// Check a single permission
+var canRead = client.GetPermission("read:reports")?.Granted == true;
+```
+
+`GetPermission` always returns an object for a signed-in user. Check its `Granted` property rather than whether it's `null`.
+
+### Organizations
+
+```csharp
+// The organization the user signed in to
+string? orgCode = client.GetOrganization();
+
+// All organizations the user belongs to (from the ID token)
+string[]? orgCodes = client.GetOrganizations();
+```
+
+### Feature flags
+
+The SDK reads feature flags from the `feature_flags` claim of the access token:
+
+```csharp
+bool? darkMode = client.GetBooleanFlag("dark_mode", false);
+string theme = client.GetStringFlag("theme", "light");
+int? maxProjects = client.GetIntegerFlag("max_projects", 3);
+
+// The full flag, including its type and whether the default was used
+var flag = client.GetFlag("theme");
+Console.WriteLine($"{flag.Code} = {flag.Value} (type {flag.Type}, default used: {flag.Is_default})");
+```
+
+If the token doesn't contain the flag and you don't pass a default, these methods throw an `ApplicationException`. They also throw if you request the wrong type, for example `GetBooleanFlag` on a string flag.
+
+### Tokens
+
+| Member            | Description                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `IsAuthenticated` | `true` when the client holds an access token that hasn't expired                    |
+| `Token`           | The raw `OauthToken`, with `AccessToken`, `IdToken`, `RefreshToken` and `ExpiresIn` |
+| `GetToken()`      | Returns the access token, refreshing it first if it has expired                     |
+| `Renew()`         | Refreshes the tokens now                                                            |
+
+## Link to the self-serve portal
+
+`GenerateProfileUrl` returns a one-time link to the Kinde [self-serve portal](/build/self-service-portal/about-self-service-portal/) for a signed-in user. Set `SubNav` to open the profile, billing or settings page.
+
+```csharp
+using Kinde.Api.Enums;
+using Kinde.Api.Models.Configuration;
+
+var portalLink = await client.GenerateProfileUrl(new GenerateProfileUrlOptions
+{
+    Domain = "https://<your_kinde_subdomain>.kinde.com",
+    ReturnUrl = "https://localhost:5001/account",
+    SubNav = PortalPage.Profile
+});
+
+return Redirect(portalLink.Url);
+```
+
+`ReturnUrl` must be an absolute URL. The method throws an `ApplicationException` if the user isn't signed in or Kinde returns an error.
+
+## Handle invitation links
+
+When you invite a user to an organization, Kinde can send them to your app with an `invitation_code` query parameter. `KindeInvitationMiddleware` detects that parameter on `GET` and `HEAD` requests and redirects the user to your registration route with `invitation_code` and `is_invitation=true` added. Your registration route then passes both parameters on to Kinde.
+
+The middleware doesn't depend on ASP.NET Core, so you wrap it in your app's request pipeline. Configure it in `appsettings.json`:
+
+```json
+{
+  "Kinde": {
+    "RedirectUrlBase": "https://localhost:5001",
+    "RegisterPath": "/api/auth/register",
+    "LoginPath": "/api/auth/login"
+  }
+}
+```
+
+| Option            | Description                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `RedirectUrlBase` | Your app's base URL. The middleware builds the register URL from it.                                   |
+| `RegisterPath`    | Your registration route. Defaults to `/api/auth/register`.                                             |
+| `LoginPath`       | Where the middleware sends the user if it can't build the register URL. Defaults to `/api/auth/login`. |
+| `IsDebugMode`     | Set to `true` to log each decision the middleware makes                                                |
+
+Then wire it into `Program.cs`. This example uses the OpenID Connect setup from [Sign users in with ASP.NET Core](#sign-users-in-with-aspnet-core):
+
+```csharp
+using Kinde.Auth.Middleware;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Extensions.Options;
+
+builder.Services.Configure<KindeAuthOptions>(builder.Configuration.GetSection(KindeAuthOptions.SectionName));
+
+// In AddOpenIdConnect, pass the invitation parameters on to Kinde
+options.Events.OnRedirectToIdentityProvider = context =>
+{
+    if (context.Properties.Parameters.ContainsKey("register"))
+    {
+        context.ProtocolMessage.Prompt = "create";
+    }
+    if (context.Properties.Parameters.TryGetValue("invitation_code", out var code) && code is string invitationCode)
+    {
+        context.ProtocolMessage.SetParameter("invitation_code", invitationCode);
+        context.ProtocolMessage.SetParameter("is_invitation", "true");
+    }
+    return Task.CompletedTask;
+};
+
+// After builder.Build(), run the middleware on each request
+app.Use(async (httpContext, next) =>
+{
+    var invitations = new KindeInvitationMiddleware(
+        _ => next(httpContext),
+        httpContext.RequestServices.GetRequiredService<IOptions<KindeAuthOptions>>(),
+        httpContext.RequestServices.GetRequiredService<ILogger<KindeInvitationMiddleware>>());
+
+    await invitations.InvokeAsync(new KindeContext
+    {
+        Method = httpContext.Request.Method,
+        Path = httpContext.Request.Path,
+        Query = httpContext.Request.Query.ToDictionary(q => q.Key, q => q.Value.ToString(), StringComparer.OrdinalIgnoreCase),
+        RedirectAction = url => httpContext.Response.Redirect(url)
+    });
+});
+
+// The registration route starts sign-up and keeps the invitation code
+app.MapGet("/api/auth/register", async (HttpContext httpContext, string? invitation_code) =>
+{
+    var properties = new AuthenticationProperties { RedirectUri = "/" };
+    properties.Parameters["register"] = true;
+    if (!string.IsNullOrEmpty(invitation_code))
+    {
+        properties.Parameters["invitation_code"] = invitation_code;
+    }
+    await httpContext.ChallengeAsync(OpenIdConnectDefaults.AuthenticationScheme, properties);
 });
 ```
 
-Note this requires the `create:organizations` and `update:organizations` scopes to be added to the API in the machine to machine application in Kinde.
-
-For full details of the available management API functions, see the [Kinde Management API specification](/kinde-apis/management/).
+The middleware doesn't redirect requests that are already on `RegisterPath`, so the registration route doesn't loop.
 
 ## Revoke a token
 
@@ -142,9 +621,10 @@ var response = await httpClient.SendAsync(request);
 ```
 
 <Aside>
-This example creates a new `HttpClient` for clarity. In production, reuse a single instance or inject one via `IHttpClientFactory` to avoid socket exhaustion under load.
+  This example creates a new `HttpClient` for clarity. In production, reuse a single instance or
+  inject one via `IHttpClientFactory` to avoid socket exhaustion under load.
 </Aside>
 
 A successful revocation returns `HTTP 200`. Once revoked, the token can no longer be used to authenticate requests.
 
-If you need help getting Kinde connected, contact us at [support@kinde.com](mailto:support@kinde.com).
+If you need help getting Kinde connected, contact us at [support@kinde.com](mailto:support@kinde.com).
