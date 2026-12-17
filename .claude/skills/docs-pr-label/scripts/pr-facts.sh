@@ -246,7 +246,7 @@ for N in "${PRS[@]}"; do
         paths: ([$b | scan("`((?:app|tools|server|packages)/[A-Za-z0-9_./\\[\\]-]+|[A-Za-z0-9_./-]+\\.(?:roast|go|sql))`")[0]]
                 | map(sub("[.,:;)]+$"; "")) | unique | .[0:20]),
         # Any 7-40 character hex token with a digit and a letter, quoted or
-        # not: "master a93e92da31" in a commit message counts.
+        # not: "master 0123abcd45" in a commit message counts.
         shas: ([$b | scan("(?<![0-9A-Za-z/])([0-9a-f]{7,40})(?![0-9A-Za-z])")[0]
                 | select(test("[0-9]") and test("[a-f]"))] | unique | .[0:20]),
         # Without a clone, only tokens that read as a kinde commit.
