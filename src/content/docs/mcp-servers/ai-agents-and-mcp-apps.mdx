@@ -28,7 +28,7 @@ keywords:
 updated: 2026-12-09
 featured: false
 deprecated: false
-ai_summary: "Guide to setting up an AI agents and MCP application in Kinde for an MCP server or API that you host. Covers creating the application, setting the Resource URL, configuring protected resource metadata with the scoped issuer, validating tokens against your main issuer, adding trusted agent hosts, plan limits, and known issues."
+ai_summary: "Guide to setting up an AI agents and MCP application in Kinde for an MCP server or API that you host. Covers creating the application, setting the Resource URL, configuring protected resource metadata with the scoped issuer, validating tokens against your main issuer, adding trusted agent hosts, and plan limits."
 ---
 
 Use an **AI agents and MCP** application for an MCP server, or any other API, that you host. AI agents connect to your server on behalf of your users. Kinde signs your users in and issues the access tokens that agents send to your server's **Resource URL**.
@@ -68,7 +68,7 @@ Kinde includes this URL in the `aud` claim of the access tokens it issues, so yo
 
     Each application gets its own issuer under a scoped path on your custom domain.
 
-2. Replace `https://account.example.com` with your custom domain, and replace `<app_client_id>` with the `Client ID` from the **App keys** section. You can also go to the **Quick start** tab to find these complete URLs under the code samples.
+2. Replace `https://account.example.com` with your custom domain, and replace `<app_client_id>` with the `Client ID` from the **App keys** section. The **Quick start** tab shows the issuer URL in its code samples.
 3. Set `authorization_servers` in your MCP server's protected resource metadata to the issuer:
 
 ```json
@@ -84,9 +84,9 @@ Claude and ChatGPT identify themselves with Client ID Metadata Documents (CIMD),
 
 ### 4. Validate tokens against your main issuer
 
-Tokens are still issued with `iss` set to `https://account.example.com` (your custom domain) and signed with your usual keys. When your server validates a token:
+Tokens are still issued with `iss` set to the domain the agent signed in through (for example `https://account.example.com` if the issuer URL uses your custom domain, otherwise your Kinde domain) and signed with your usual keys. When your server validates a token:
 
-- Check `iss` against `https://account.example.com`, **not** the scoped issuer. The two values are different on purpose—if you check `iss` against the scoped issuer, your server will reject every token.
+- Check `iss` against that domain, **not** the scoped issuer. The two values are different on purpose—if you check `iss` against the scoped issuer, your server will reject every token.
 - Check `aud` against your **Resource URL**.
 
 ## Add trusted agent hosts
@@ -97,7 +97,7 @@ Trusted agent hosts are available on the Kinde Plus plan or higher. See [pricing
 
 </Aside>
 
-Agents from Claude and ChatGPT, and agents running on a user's own machine, can connect to your application without any setup. If you build your own agent and host it on your own domain, add that domain under **Trusted agent hosts** so Kinde accepts it.
+Agents from Claude and ChatGPT, and local agents that register themselves with a `localhost` callback, can connect to your application without any setup. If you build your own agent and host it on your own domain; or run a local agent that identifies with its own client ID metadata document then add that domain (or the metadata document's host) under **Trusted agent hosts** so Kinde accepts it.
 
 1. Select **View details** on your AI agents and MCP application.
 2. In **Trusted agent hosts**, enter each domain on a new line, for example `agent.example.com`. You can add up to 10 hosts.
@@ -105,7 +105,8 @@ Agents from Claude and ChatGPT, and agents running on a user's own machine, can 
 
 Rules for trusted agent hosts:
 - Enter a bare domain name only, without a scheme, port, path, or wildcard.
-- IP addresses and private or reserved names (such as ones ending in `.local`, `.internal`, or `.test`) aren't accepted.
+- `claude.ai`, `claude.com`, and `chatgpt.com` (and their subdomains) are refused here, since those agents already connect without setup.
+- IP addresses and private or reserved names (such as ones ending in `.local`, `.localhost`, `.internal`, `.lan`, `.corp`, `.home`, `.example`, `.invalid`, or `.test`) aren't accepted.
 
 <Aside type="warning">
 
@@ -127,10 +128,6 @@ The number of AI agents and MCP applications you can have depends on your Kinde 
 If you move to a plan without trusted agent hosts, the hosts you listed stay on the application but stop working. Agents on those domains are refused, along with new agent registrations and callbacks on those domains.
 
 You can still remove the hosts and save the rest of the application's settings. If you upgrade again, the hosts work again once the plan change applies.
-
-## Known issues
-
-- ChatGPT requests the `openid` scope, which the agent authorization endpoint currently rejects. If ChatGPT fails to connect, remove `openid` from the OIDC scopes under **Advanced OAuth settings** in the ChatGPT connector. Claude connects without any changes.
 
 <Aside>
 
