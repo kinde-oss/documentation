@@ -6,9 +6,12 @@ and others) working in this repo. Human contributors can ignore it.
 ## Agent commands and skills
 
 - **`docs-pr-label`** chooses and applies the review-level label (`lv1` to
-  `lv5`) and `product-code-checked` on docs PRs, following the PR Review Levels
-  in the Docs external writer handbook. When asked to label docs PRs or set
-  review levels, follow `.claude/skills/docs-pr-label/SKILL.md`.
+  `lv5`) on docs PRs, following the PR Review Levels in the Docs external
+  writer handbook. The level measures risk, and a fresh `product-code-checked`
+  or `sdk-code-checked` label lowers it. Those two labels are applied by a
+  companion skill in the kinde product repo, not here. Dependabot PRs are out
+  of scope. When asked to label docs PRs or set review levels, follow
+  `.claude/skills/docs-pr-label/SKILL.md`.
   - Claude Code: `/docs-pr-label`, from `.claude/skills/docs-pr-label/`
   - Cursor: `/docs-pr-label`, from `.cursor/commands/docs-pr-label.md`
   - Codex, Gemini CLI and other agents that read `.agents/skills/`:
@@ -16,4 +19,3 @@ and others) working in this repo. Human contributors can ignore it.
 - **Edit both sides together.** The Claude Code skill and the Cursor command
   each carry a `<!-- Keep in sync with ... -->` comment pointing at the other.
   Their bodies match apart from the YAML frontmatter and the `## Usage` block.
-  The kinde product repo keeps the same skill, so change both repos together.
