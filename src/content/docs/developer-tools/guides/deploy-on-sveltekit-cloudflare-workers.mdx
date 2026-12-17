@@ -1,0 +1,581 @@
+---
+page_id: c7a3d51f-dcaa-43d0-a895-0b14f5210d70
+title: Deploy a SvelteKit app with Kinde on Cloudflare Workers
+description: "Step-by-step guide to add Kinde authentication to a SvelteKit app and deploy it to Cloudflare Workers with static assets, using @kinde-oss/kinde-auth-sveltekit and @sveltejs/adapter-cloudflare."
+sidebar:
+  order: 5
+tableOfContents:
+  maxHeadingLevel: 3
+relatedArticles:
+  - 00d62179-e0e8-489c-90f7-9a593f3b058a
+  - e7809c64-99c7-4640-b7d1-c22b35ed3222
+topics:
+  - developer-tools
+  - guides
+  - deployment
+  - cloudflare
+  - sveltekit
+sdk:
+  - sveltekit-sdk
+languages:
+  - typescript
+  - javascript
+  - svelte
+  - bash
+audience:
+  - developers
+complexity: intermediate
+keywords:
+  - SvelteKit
+  - Cloudflare Workers
+  - Wrangler
+  - authentication
+  - cookies
+  - PKCE
+updated: 2026-12-08
+featured: false
+deprecated: false
+ai_summary: "Guide to adding Kinde authentication to a SvelteKit (Svelte 5, SvelteKit 3) app deployed on Cloudflare Workers with static assets, using @kinde-oss/kinde-auth-sveltekit and @sveltejs/adapter-cloudflare. Covers Kinde app setup, Wrangler configuration, env vars, a cookie session hook that works on http://localhost, the auth route, protected routes, and deployment. The full SDK reference lives on the SvelteKit SDK page."
+---
+
+This guide shows how to run a SvelteKit app with Kinde authentication on [Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/sveltekit/). It uses the official [SvelteKit SDK](/developer-tools/sdks/backend/sveltekit-sdk/) and deploys with Workers static assets. For every SDK method and option, see the [SvelteKit SDK reference](/developer-tools/sdks/backend/sveltekit-sdk/).
+
+<Aside>
+
+`@sveltejs/adapter-cloudflare` 9 targets Cloudflare Workers with static assets and rejects Cloudflare Pages (`pages_build_output_dir`). Tokens are stored in `HttpOnly` cookies per request, so no Cloudflare KV namespace is needed.
+
+</Aside>
+
+## What you need
+
+- A [Kinde](https://app.kinde.com/) account with **Admin** or **Engineer** access (sign up for free)
+- [Node.js](https://nodejs.org/) version 26 or higher
+- A [Cloudflare](https://dash.cloudflare.com/) account and [Wrangler](https://developers.cloudflare.com/workers/wrangler/) v4 or higher
+- SvelteKit 3 with Svelte 5, `@sveltejs/adapter-cloudflare` 9 or higher, and `@kinde-oss/kinde-auth-sveltekit` 2.6.0 or higher
+
+## Quickstart
+
+### 1. Create a new SvelteKit project
+
+If you don't have a SvelteKit project, create one that targets Cloudflare Workers:
+
+<PackageManagers type="dlx" pkg="sv@latest" args='create kinde-sveltekit-cloudflare --template minimal --types ts --add sveltekit-adapter="adapter:cloudflare+cfTarget:workers"' />
+
+### 2. Create a Kinde app and set callback URLs
+
+1. In Kinde, select **Add new application**, then select **Back-end web > Other back end**.
+2. Go to **View details** and copy the **Domain** (or custom domain), **Client ID**, and **Client secret**.
+3. Add callback and logout URLs:
+   - **Allowed callback URLs**:
+     - `http://localhost:8787/api/auth/kinde_callback` (Wrangler local runtime)
+     - `http://localhost:5173/api/auth/kinde_callback` (Vite dev server)
+   - **Allowed logout redirect URLs**:
+     - `http://localhost:8787`
+     - `http://localhost:5173`
+
+   For production, add the same paths on your `workers.dev` or custom domain, for example `https://<your-worker>.workers.dev/api/auth/kinde_callback` and `https://<your-worker>.workers.dev`.
+4. Select **Save**.
+
+### 3. Install the Kinde SDK and Cloudflare adapter
+
+<PackageManagers pkg="@kinde-oss/kinde-auth-sveltekit" />
+
+If your project doesn't already include the Cloudflare adapter and Wrangler, install them as dev dependencies:
+
+<PackageManagers type="add" args="-D" pkg="@sveltejs/adapter-cloudflare wrangler" />
+
+### 4. Configure the adapter and Wrangler
+
+Set the adapter in `vite.config.ts`:
+
+```typescript
+// vite.config.ts
+import { defineConfig } from 'vite';
+import adapter from '@sveltejs/adapter-cloudflare';
+import { sveltekit } from '@sveltejs/kit/vite';
+
+export default defineConfig({
+	plugins: [
+		sveltekit({
+			adapter: adapter()
+		})
+	]
+});
+```
+
+Create `wrangler.jsonc` in the project root with public values only:
+
+```jsonc
+// wrangler.jsonc
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "kinde-sveltekit-cloudflare",
+	"compatibility_date": "2026-12-08",
+	"compatibility_flags": ["nodejs_als"],
+	"assets": {
+		"binding": "ASSETS"
+	},
+	"workers_dev": true,
+	"preview_urls": true,
+	"vars": {
+		"NODE_ENV": "production",
+		"KINDE_ISSUER_URL": "https://<your-subdomain>.kinde.com",
+		"KINDE_CLIENT_ID": "<your-client-id>",
+		"KINDE_REDIRECT_URL": "http://localhost:8787/api/auth/kinde_callback",
+		"KINDE_POST_LOGIN_REDIRECT_URL": "http://localhost:8787/profile",
+		"KINDE_POST_LOGOUT_REDIRECT_URL": "http://localhost:8787",
+		"KINDE_AUTH_WITH_PKCE": "true",
+		"KINDE_SCOPE": "openid profile email offline"
+	}
+}
+```
+
+Don't set `main` or `pages_build_output_dir`. The adapter writes the Worker entry and `.svelte-kit/cloudflare/worker/wrangler.json` on build.
+
+### 5. Add environment variables
+
+Declare the runtime variables in `src/env.ts`. Setting `static: false` makes SvelteKit read them when the Worker starts, not at build time:
+
+```typescript
+// src/env.ts
+import { defineEnvVars } from '@sveltejs/kit/env';
+
+const required = (name: string) => (value: string | undefined) => {
+	if (!value) throw new Error(`${name} is required`);
+	return value;
+};
+
+const optional = (value: string | undefined) => value ?? '';
+
+export const variables = defineEnvVars({
+	KINDE_ISSUER_URL: { static: false, schema: required('KINDE_ISSUER_URL') },
+	KINDE_CLIENT_ID: { static: false, schema: required('KINDE_CLIENT_ID') },
+	KINDE_CLIENT_SECRET: { static: false, schema: optional },
+	KINDE_REDIRECT_URL: { static: false, schema: required('KINDE_REDIRECT_URL') },
+	KINDE_POST_LOGIN_REDIRECT_URL: { static: false, schema: required('KINDE_POST_LOGIN_REDIRECT_URL') },
+	KINDE_POST_LOGOUT_REDIRECT_URL: { static: false, schema: required('KINDE_POST_LOGOUT_REDIRECT_URL') },
+	KINDE_AUTH_WITH_PKCE: {
+		static: false,
+		schema: (value) => {
+			const normalized = value ?? 'true';
+			if (normalized !== 'true' && normalized !== 'false') {
+				throw new Error('KINDE_AUTH_WITH_PKCE must be true or false');
+			}
+			return normalized;
+		}
+	},
+	KINDE_SCOPE: { static: false, schema: (value) => value || 'openid profile email offline' },
+	KINDE_AUDIENCE: { static: false, schema: optional },
+	KINDE_DEBUG: { static: false, schema: optional },
+	KINDE_COOKIE_DOMAIN: { static: false, schema: optional },
+	KINDE_SESSION_MAX_AGE: { static: false, schema: optional }
+});
+```
+
+Create a `.dev.vars` file for Wrangler (port `8787`) and a `.env` file for `vite dev` (port `5173`), and ignore both in git:
+
+```bash
+# Terminal window
+touch .dev.vars .env
+printf ".env\n.dev.vars\n" >> .gitignore
+```
+
+```env
+# .dev.vars (Wrangler local runtime)
+KINDE_ISSUER_URL=https://<your-subdomain>.kinde.com
+KINDE_CLIENT_ID=<your-client-id>
+KINDE_CLIENT_SECRET=<your-client-secret>
+KINDE_REDIRECT_URL=http://localhost:8787/api/auth/kinde_callback
+KINDE_POST_LOGIN_REDIRECT_URL=http://localhost:8787/profile
+KINDE_POST_LOGOUT_REDIRECT_URL=http://localhost:8787
+KINDE_AUTH_WITH_PKCE=false
+KINDE_SCOPE=openid profile email offline
+NODE_ENV=production
+```
+
+```env
+# .env (Vite dev server)
+KINDE_ISSUER_URL=https://<your-subdomain>.kinde.com
+KINDE_CLIENT_ID=<your-client-id>
+KINDE_CLIENT_SECRET=<your-client-secret>
+KINDE_REDIRECT_URL=http://localhost:5173/api/auth/kinde_callback
+KINDE_POST_LOGIN_REDIRECT_URL=http://localhost:5173/profile
+KINDE_POST_LOGOUT_REDIRECT_URL=http://localhost:5173
+KINDE_AUTH_WITH_PKCE=false
+KINDE_SCOPE=openid profile email offline
+KINDE_DEBUG=
+```
+
+<Aside type="warning" title="Protect your client secret">
+
+Never commit `KINDE_CLIENT_SECRET` or put it in `wrangler.jsonc` `vars`. Keep it in `.dev.vars` locally and set it in production with `npx wrangler secret put KINDE_CLIENT_SECRET`.
+
+Leave `KINDE_DEBUG` empty. Any non-empty string, including `"false"`, turns on the `/api/auth/health` endpoint.
+
+</Aside>
+
+### 6. Add the server hooks
+
+The SDK's `sessionHooks` sets the `Secure` cookie flag from `NODE_ENV` and deletes cookies without it. On `http://localhost` with a production build, that drops the PKCE cookie. The guide's session helper sets `Secure` from the request protocol instead.
+
+Create `src/lib/kinde-session.ts`:
+
+```typescript
+// src/lib/kinde-session.ts
+import type { RequestEvent } from '@sveltejs/kit';
+
+const PREFIX = 'kinde_';
+const DEFAULT_MAX_AGE = 29 * 24 * 60 * 60;
+
+export type KindeSessionRequest = Request & {
+	setSessionItem: (key: string, value: unknown) => Promise<void>;
+	getSessionItem: (key: string) => unknown;
+	removeSessionItem: (key: string) => Promise<void>;
+	destroySession: () => Promise<void>;
+};
+
+export function attachKindeSession(
+	event: RequestEvent,
+	env: { cookieDomain?: string; sessionMaxAge?: string } = {}
+) {
+	const secure = event.url.protocol === 'https:';
+	const domain = env.cookieDomain || undefined;
+	const parsedMaxAge = Number(env.sessionMaxAge);
+	const maxAge = Number.isFinite(parsedMaxAge) && parsedMaxAge > 0 ? parsedMaxAge : DEFAULT_MAX_AGE;
+	const shared = {
+		path: '/',
+		secure,
+		...(domain ? { domain } : {})
+	};
+
+	const request = event.request as KindeSessionRequest;
+
+	request.setSessionItem = async (key, value) => {
+		const cookieValue = typeof value === 'string' ? value : JSON.stringify(value);
+		event.cookies.set(`${PREFIX}${key}`, cookieValue, {
+			...shared,
+			httpOnly: true,
+			sameSite: 'lax',
+			maxAge
+		});
+	};
+
+	request.getSessionItem = (key) => {
+		const item = event.cookies.get(`${PREFIX}${key}`);
+		if (item == null) return item;
+		if (/state/.test(key)) return item;
+		try {
+			return JSON.parse(item);
+		} catch {
+			return item;
+		}
+	};
+
+	request.removeSessionItem = async (key) => {
+		event.cookies.delete(`${PREFIX}${key}`, shared);
+	};
+
+	request.destroySession = async () => {
+		for (const cookie of event.cookies.getAll()) {
+			if (cookie.name.startsWith(PREFIX)) {
+				event.cookies.delete(cookie.name, shared);
+			}
+		}
+	};
+}
+```
+
+Wire it up in `src/hooks.server.ts`:
+
+```typescript
+// src/hooks.server.ts
+import { KINDE_COOKIE_DOMAIN, KINDE_SESSION_MAX_AGE } from '$app/env/private';
+import { attachKindeSession } from '$lib/kinde-session';
+import type { Handle } from '@sveltejs/kit/hooks';
+
+export const handle: Handle = async ({ event, resolve }) => {
+	attachKindeSession(event, {
+		cookieDomain: KINDE_COOKIE_DOMAIN,
+		sessionMaxAge: KINDE_SESSION_MAX_AGE
+	});
+	return resolve(event);
+};
+```
+
+### 7. Add the Kinde auth route handler
+
+Create `src/routes/api/auth/[...kindeAuth]/+server.ts`:
+
+```typescript
+// src/routes/api/auth/[...kindeAuth]/+server.ts
+import { handleAuth } from '@kinde-oss/kinde-auth-sveltekit';
+import type { RequestEvent } from '@sveltejs/kit';
+
+export function GET(event: RequestEvent) {
+	return handleAuth(event);
+}
+```
+
+This one route handles the Kinde auth endpoints:
+
+- `/api/auth/login`
+- `/api/auth/register`
+- `/api/auth/kinde_callback`
+- `/api/auth/logout`
+- `/api/auth/create_org`
+- `/api/auth/switch_org`
+- `/api/auth/portal`
+- `/api/auth/health` (only when `KINDE_DEBUG` is non-empty)
+
+### 8. Add auth UI
+
+Create `src/lib/auth.ts` with helpers for the signed-in user:
+
+```typescript
+// src/lib/auth.ts
+import { kindeAuthClient, type SessionManager } from '@kinde-oss/kinde-auth-sveltekit';
+import { redirect, type RequestEvent } from '@sveltejs/kit';
+
+export type KindeUser = {
+	id: string;
+	email?: string;
+	given_name?: string;
+	family_name?: string;
+	picture?: string | null;
+};
+
+export function sessionOf(event: RequestEvent): SessionManager {
+	return event.request as unknown as SessionManager;
+}
+
+export async function getSignedInUser(event: RequestEvent): Promise<KindeUser | null> {
+	if (!event.cookies.get('kinde_access_token')) return null;
+	const session = sessionOf(event);
+	if (!(await kindeAuthClient.isAuthenticated(session))) return null;
+	return (await kindeAuthClient.getUser(session)) as KindeUser;
+}
+
+export async function requireUser(event: RequestEvent): Promise<KindeUser> {
+	const user = await getSignedInUser(event);
+	if (!user) redirect(303, '/api/auth/login');
+	return user;
+}
+```
+
+Load the current user in `src/routes/+layout.server.ts`:
+
+```typescript
+// src/routes/+layout.server.ts
+import { getSignedInUser } from '$lib/auth';
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = async (event) => {
+	return {
+		user: await getSignedInUser(event)
+	};
+};
+```
+
+Add sign-in, sign-up, and sign-out links to `src/routes/+page.svelte`. Add `data-sveltekit-reload` to each auth link so the browser does a full page load and keeps the PKCE cookie:
+
+```svelte
+<!-- src/routes/+page.svelte -->
+<script lang="ts">
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const name = $derived(
+		[data.user?.given_name, data.user?.family_name].filter(Boolean).join(' ') || data.user?.email
+	);
+</script>
+
+<h1>SvelteKit on Cloudflare Workers</h1>
+
+{#if data.user}
+	<p>
+		Signed in as <strong>{name}</strong>.
+		<a href="/profile">View profile</a> or
+		<a href="/api/auth/logout" data-sveltekit-reload>sign out</a>.
+	</p>
+{:else}
+	<p>You are signed out.</p>
+	<p>
+		<a href="/api/auth/login" data-sveltekit-reload>Sign in</a>
+		<a href="/api/auth/register" data-sveltekit-reload>Sign up</a>
+	</p>
+{/if}
+```
+
+### 9. Display logged-in user information
+
+Create `src/routes/profile/+page.server.ts`:
+
+```typescript
+// src/routes/profile/+page.server.ts
+import { requireUser } from '$lib/auth';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async (event) => {
+	return {
+		user: await requireUser(event)
+	};
+};
+```
+
+Render the profile in `src/routes/profile/+page.svelte`:
+
+```svelte
+<!-- src/routes/profile/+page.svelte -->
+<script lang="ts">
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const name = $derived(
+		[data.user.given_name, data.user.family_name].filter(Boolean).join(' ') || 'Signed-in user'
+	);
+</script>
+
+<h1>{name}</h1>
+<p>Email: {data.user.email || '—'}</p>
+<p>User ID: {data.user.id}</p>
+```
+
+### 10. Test the auth flow locally
+
+Add these scripts to `package.json`. `dev:cf` builds the app and runs it in the Workers runtime on port `8787`:
+
+```json
+// package.json
+{
+	"scripts": {
+		"build": "wrangler types && vite build",
+		"dev:cf": "npm run build && wrangler dev --config .svelte-kit/cloudflare/worker/wrangler.json --port 8787 --ip 127.0.0.1 --show-interactive-dev-session false",
+		"deploy": "npm run build && wrangler deploy"
+	}
+}
+```
+
+```bash
+# Terminal window
+npm run dev:cf
+```
+
+Open `http://localhost:8787`, select **Sign up** or **Sign in**, and complete the Kinde flow. You should land on `/profile`.
+
+<Aside type="danger" title="Use localhost, not 127.0.0.1">
+
+Open `http://localhost:8787`, not `http://127.0.0.1:8787`. Kinde's allow list uses `localhost`, and a cookie set on `127.0.0.1` isn't sent to the `localhost` callback.
+
+</Aside>
+
+## Protect routes
+
+### Authenticated users only
+
+Call `requireUser(event)` in a `+page.server.ts` `load` function. Signed-out visitors are redirected to `/api/auth/login`:
+
+```typescript
+// src/routes/profile/+page.server.ts
+import { requireUser } from '$lib/auth';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async (event) => {
+	return {
+		user: await requireUser(event)
+	};
+};
+```
+
+### With permissions or feature flags
+
+Use `kindeAuthClient` helpers with `sessionOf(event)` to check permissions and flags:
+
+```typescript
+// src/routes/admin/+page.server.ts
+import { kindeAuthClient } from '@kinde-oss/kinde-auth-sveltekit';
+import { error } from '@sveltejs/kit';
+import { requireUser, sessionOf } from '$lib/auth';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async (event) => {
+	const user = await requireUser(event);
+	const session = sessionOf(event);
+
+	const { isGranted } = await kindeAuthClient.getPermission(session, 'read:admin');
+	if (!isGranted) error(403, 'Forbidden');
+
+	const newDashboard = await kindeAuthClient.getBooleanFlag(session, 'new-dashboard', false);
+
+	return { user, newDashboard };
+};
+```
+
+### Protect a group of routes
+
+Put `requireUser(event)` in a layout group, such as `src/routes/(protected)/+layout.server.ts`. Every route under `(protected)` then requires sign-in:
+
+```typescript
+// src/routes/(protected)/+layout.server.ts
+import { requireUser } from '$lib/auth';
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = async (event) => {
+	return {
+		user: await requireUser(event)
+	};
+};
+```
+
+## Redirect after login
+
+### Static redirect
+
+Set `KINDE_POST_LOGIN_REDIRECT_URL` in `wrangler.jsonc`, `.dev.vars`, or `.env` to send users to one page after sign-in:
+
+```env
+KINDE_POST_LOGIN_REDIRECT_URL=http://localhost:8787/profile
+```
+
+### Dynamic redirect
+
+Pass `post_login_redirect_url` on the login or register link:
+
+```svelte
+<a href="/api/auth/login?post_login_redirect_url=/profile" data-sveltekit-reload>
+	Sign in
+</a>
+```
+
+## Deploy to Cloudflare
+
+1. In `wrangler.jsonc`, update `KINDE_REDIRECT_URL`, `KINDE_POST_LOGIN_REDIRECT_URL`, and `KINDE_POST_LOGOUT_REDIRECT_URL` to your production `workers.dev` or custom domain.
+2. In Kinde (**Settings > Applications > [Your app] > View details**), add the production URLs:
+   - **Allowed callback URLs**: `https://<your-worker>.workers.dev/api/auth/kinde_callback`
+   - **Allowed logout redirect URLs**: `https://<your-worker>.workers.dev`
+3. Set the client secret as a Worker secret:
+
+   ```bash
+   # Terminal window
+   npx wrangler secret put KINDE_CLIENT_SECRET
+   ```
+
+4. Build and deploy:
+
+   ```bash
+   # Terminal window
+   npm run deploy
+   ```
+
+## Troubleshooting
+
+- **`invalid_client` on token exchange**: For a Kinde **Back-end web** application, the SDK sends `KINDE_CLIENT_SECRET` only when `KINDE_AUTH_WITH_PKCE=false`. Set `KINDE_AUTH_WITH_PKCE=false` and provide `KINDE_CLIENT_SECRET` in `.dev.vars` locally or with `wrangler secret put` in production.
+- **Session cookie missing on `http://localhost`**: The SDK's default `sessionHooks` sets `Secure` when `NODE_ENV=production`, and browsers drop `Secure` cookies on `http://localhost`. Use `attachKindeSession` from step 6 so `Secure` follows the request protocol.
+- **Callback URL mismatch**: Check that the browser host is `localhost` (not `127.0.0.1`), the port matches the server (`8787` for Wrangler, `5173` for Vite), and the path is `/api/auth/kinde_callback`.
+- **`/api/auth/health` shows configuration**: Leave `KINDE_DEBUG` empty. Any non-empty value, including `"false"`, turns the endpoint on.
+
+## Related
+
+- [SvelteKit SDK reference](/developer-tools/sdks/backend/sveltekit-sdk/): every `kindeAuthClient` method, the client link components, and the health endpoint
+- [Deploy a Kinde app on Cloudflare Workers](/developer-tools/guides/deploy-on-cloudflare-workers/): the Next.js equivalent
