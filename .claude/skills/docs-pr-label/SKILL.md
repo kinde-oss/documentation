@@ -274,7 +274,9 @@ references as evidence. The verify-docs-pr report stays private for this reason.
 The **bold UI terms** count is a hint only. Terms the PR adds that the product
 doesn't have suggest the page wasn't checked or describes an unreleased
 feature. Mention it when several are missing, especially on a PR with a fresh
-`product-code-checked`.
+`product-code-checked`. Terms listed **in pieces** were found only in part:
+the product builds them from a template and a value, so they usually exist.
+Don't count them as missing.
 
 ## 4. Confirm with the user
 

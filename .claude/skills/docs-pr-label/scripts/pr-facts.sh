@@ -371,12 +371,36 @@ for N in "${PRS[@]}"; do
     if [ -n "$UI" ]; then
       pat="$WORK/ui-terms"; printf '%s\n' "$UI" >"$pat"
       hits=$(git -C "$KINDE_REPO" grep -h -o -F -f "$pat" origin/master -- app 2>/dev/null | sort -u || true)
-      n=0; ok=0; miss=""
+      n=0; ok=0; misses=""
       while IFS= read -r u; do
         n=$((n+1))
-        if grep -qxF -- "$u" <<<"$hits"; then ok=$((ok+1)); else miss="$miss \"$u\""; fi
+        if grep -qxF -- "$u" <<<"$hits"; then ok=$((ok+1)); else misses="$misses$u"$'\n'; fi
       done <<<"$UI"
-      echo "  bold UI terms in added lines found in kinde app/: $ok/$n${miss:+; not found:$miss}"
+      # The product often builds a label from a template and a parameter
+      # ('Yes, I definitely want to ' || lower(action)), so a whole-string
+      # search misses it. For each miss, look for a run of 2+ words covering
+      # at least half of it, all in one search; a hit means "built from
+      # pieces, check by hand", not "found".
+      parts=""; miss=""
+      if [ -n "$misses" ]; then
+        chunks="$WORK/ui-chunks"
+        awk 'NF >= 3 { for (len = NF - 1; len >= 2; len--) for (s = 1; s + len - 1 <= NF; s++) {
+               c = $s; for (i = s + 1; i < s + len; i++) c = c " " $i
+               if (2 * length(c) >= length($0)) print c } }' <<<"$misses" | sort -u >"$chunks"
+        chits=""
+        [ -s "$chunks" ] && chits=$(git -C "$KINDE_REPO" grep -h -o -F -f "$chunks" origin/master -- app 2>/dev/null | sort -u || true)
+        while IFS= read -r u; do
+          [ -n "$u" ] || continue
+          found=""
+          if [ -n "$chits" ]; then
+            while IFS= read -r c; do
+              case " $u " in *" $c "*) found=1; break ;; esac
+            done <<<"$chits"
+          fi
+          if [ -n "$found" ]; then parts="$parts \"$u\""; else miss="$miss \"$u\""; fi
+        done <<<"$misses"
+      fi
+      echo "  bold UI terms in added lines found in kinde app/: $ok/$n${parts:+; in pieces (built from a template, check by hand):$parts}${miss:+; not found:$miss}"
     else
       echo "  bold UI terms in added lines: none"
     fi
