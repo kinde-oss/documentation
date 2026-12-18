@@ -6,10 +6,12 @@ and others) working in this repo. Human contributors can ignore it.
 ## Agent commands and skills
 
 - **`docs-pr-label`** chooses and applies the review-level label (`lv1` to
-  `lv5`) on docs PRs, following the PR Review Levels in the Docs external
+  `lv6`) on docs PRs, following the PR Review Levels in the Docs external
   writer handbook. The level measures risk, and a fresh `product-code-checked`
-  or `sdk-code-checked` label lowers it. Those two labels are applied by a
-  companion skill in the kinde product repo, not here. Dependabot PRs are out
+  or `sdk-code-checked` label lowers it, but only when a member of the allowed
+  team added it (`giants-kinde` for product, `sdk-engineers` for SDK). Those
+  two labels are applied by a companion skill in the kinde product repo, not
+  here. Dependabot PRs are out
   of scope. When asked to label docs PRs or set review levels, follow
   `.claude/skills/docs-pr-label/SKILL.md`.
   - Claude Code: `/docs-pr-label`, from `.claude/skills/docs-pr-label/`

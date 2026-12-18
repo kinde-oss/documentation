@@ -1,5 +1,5 @@
 ---
-description: Choose and apply review-level labels (lv1-lv5) on Kinde documentation PRs, lowered by fresh product-code-checked or sdk-code-checked labels
+description: Choose and apply review-level labels (lv1-lv6) on Kinde documentation PRs, lowered by fresh product-code-checked or sdk-code-checked labels added by someone on the allowed team
 ---
 
 <!-- Keep in sync with .claude/skills/docs-pr-label/SKILL.md (minus YAML frontmatter and the Usage block). -->
@@ -22,8 +22,22 @@ risky, so it gets a lower level:
 This skill doesn't add either label. The **verify-docs-pr** skill in the kinde
 product repo applies them after a claim-by-claim check (run it there:
 `/verify-docs-pr N` for the product, `/verify-docs-pr N --sdk <name>` for an
-SDK). This skill reads them, checks they still describe the current revision,
-and sets the level from the diff and the labels together.
+SDK). This skill reads them, checks they still describe the current revision
+and were added by someone allowed to vouch for them, and sets the level from
+the diff and the labels together.
+
+**Only people on the allowed list can vouch for a code check.** GitHub lets
+anyone with triage access add any label, so a label alone proves nothing. A
+code-checked label counts only when the account that last added it is an
+active member of the matching org team:
+
+| Label | Allowed team |
+|---|---|
+| `product-code-checked` | `kinde-oss/giants-kinde` |
+| `sdk-code-checked` | `kinde-oss/sdk-engineers` |
+
+The script reads who added each label from the PR's timeline and checks the
+team. `PRODUCT_CHECKERS_TEAM` and `SDK_CHECKERS_TEAM` override the team names.
 
 The rules come from the **PR Review Levels** section of the Docs external writer
 handbook in Notion
@@ -74,14 +88,19 @@ changes and the final check. Never mix reports from two repos in one proposal.
 
 The script only reads. For each PR it prints:
 
-- the head commit, the labels, and when the current level was set
+- the head commit, the labels, when the current level was set, and the
+  **level history**: each lv label added (+) or removed (-), when and by whom
 - **code-checked labels**: `product-code-checked` and `sdk-code-checked`, when
-  each was added, and whether commits landed after it (**fresh** or **STALE**)
+  each was added, whether commits landed after it (**fresh** or **STALE**),
+  and who added it and whether they're on the allowed list
 - the files (status, +/- lines), doc pages, new pages, SDK pages, and heading,
   step, image and link lines changed
 - **risk wording**: changed doc lines about money (charges, refunds, credits,
   proration, invoices, trials), permissions (roles, who can view or edit) and
   irreversible actions (delete, can't be undone)
+- **access features**: SSO, SAML, SCIM, directory sync, provisioning, MFA,
+  passkeys and enterprise connections in changed doc lines, plus wording about
+  losing access
 - third-party products mentioned
 - **related PRs**: the same author's PRs from 14 days either side that change
   pages in the same doc folder, and PRs the description references
@@ -116,7 +135,8 @@ for PRs over ~500 lines and judge from the facts, the body and the headings.
 | `lv2` | More significant changes to a single doc | Read through to make sure it's logical |
 | `lv3` | Several linked changes across docs | Check all changes are consistent and in sync |
 | `lv4` | SDK changes | Review by an SDK engineer |
-| `lv5` | New, complex or externally dependent docs | Full human walkthrough in the product |
+| `lv5` | New or externally dependent docs | Recorded walkthrough in the product, reviewed by a giant |
+| `lv6` | Very complex or high-risk changes | A named person verifies every step by hand |
 
 **If a PR fits more than one level, use the higher one.** The handbook prefers
 over-review to under-review. Pick the base level as if neither code-checked
@@ -124,19 +144,41 @@ label existed. Step 3 lowers it.
 
 Work down this list. The first rule that matches gives the level:
 
-1. **lv5**: the PR adds a new doc page (`starting point: lv5 (new doc page)`) for
+1. **lv6**: a recording isn't enough, and one named person has to verify every
+   step by hand. Any of these puts a PR here:
+   - A wrong step would lock users out, expose data or cost money. SSO, SCIM
+     and directory sync, MFA, enterprise connections and billing setup are the
+     usual areas. #865 is the reference case: it changes two pages, and
+     enabling a SCIM directory removes access from every member the identity
+     provider hasn't provisioned.
+   - The steps need something a walkthrough in a test Kinde business can't do:
+     a physical device, a native app build, an enterprise identity provider
+     tenant (Entra ID, Okta) or a real payment.
+   - A new feature or flow is documented across many pages at once.
+   - Someone raised the PR to lv6: the `level history` line shows lv6 added
+     after a lower level, as on #865.
+
+   **Risk decides the level, not size.** A PR whose steps could lock people
+   out, expose data or cost money is never below lv5, however small the diff.
+   Propose lv5 rather than lv6 only when the steps can be followed in a test
+   Kinde business, and name lv6 as the close call. This is about steps the
+   reader performs. A changed statement about what something costs or who can
+   view it is rule 5 (lv2). The `access features` line lists the terms found,
+   and a `lv6?` starting point means the changed lines talk about losing
+   access. Both are hints: read the steps.
+2. **lv5**: the PR adds a new doc page (`starting point: lv5 (new doc page)`) for
    a feature or flow. It also gets lv5 when readers must follow steps in a
    third-party product's console or docs: Google Cloud OAuth setup, Entra or
    Okta SAML, Apple Developer, a Cloudflare or Vercel deploy guide, or a
    tutorial pinned to another tool's version. Large rewrites that need a fresh
    baseline also count. Mentioning Stripe or another product in passing doesn't
    count. The test is whether the reader works in that product.
-2. **lv4**: the PR changes SDK pages (`src/content/docs/developer-tools/sdks/`)
+3. **lv4**: the PR changes SDK pages (`src/content/docs/developer-tools/sdks/`)
    or code samples, methods or setup steps for an SDK anywhere. A typo, broken
    link or formatting fix that changes nothing about what the code or steps say
    can drop to lv1. Anything that changes a technical claim stays lv4, even a
    one-line edit.
-3. **lv3**: several doc pages change together and must stay in sync. Examples:
+4. **lv3**: several doc pages change together and must stay in sync. Examples:
    renaming a feature or concept, changing which plan includes a feature across
    pages, restructuring a section where pages move or merge, an overhaul of one
    area (all the SMTP pages). Several pages that each get the same mechanical
@@ -146,14 +188,14 @@ Work down this list. The first rule that matches gives the level:
    a folder), the pages still have to agree. Propose lv3 for each PR in the set
    whose change isn't mechanical, and name the siblings in the reason, so the
    reviewer checks it against them.
-4. **lv2**: one doc page changes in a way that affects its logic. That covers
+5. **lv2**: one doc page changes in a way that affects its logic. That covers
    reordered headings or sections, rewritten or changed steps, or a new section.
    **A changed claim about money, permissions or an irreversible action is
    lv2 even when it's one line**: what a customer is charged or refunded, when a
    plan ends, who can view or edit something, what's kept when a save fails,
    whether a deletion can be undone. A renamed button or a new screenshot on
    such a page is still lv1.
-5. **lv1**: nothing about the process, instructions or claims changed. Typical
+6. **lv1**: nothing about the process, instructions or claims changed. Typical
    lv1 changes are new screenshots after a UI change, an updated label or button
    name, typos, broken links, and layout or formatting fixes.
 
@@ -170,13 +212,27 @@ a deal or a deadline, point that out when you ask.
 
 ## 3. Lower the level for fresh code checks
 
-A code-checked label lowers the level only when it's **fresh**: the
-`code-checked labels` line says `no commits since: fresh`. A label added before
-later commits verified an older revision. Commits after a check are often
-exactly the corrections a reviewer needs to look at. A **STALE** label
-lowers nothing. Propose **re-check** (run verify-docs-pr again) and, if the
-user agrees, removing the label so the PR doesn't advertise a check it no
-longer has.
+A code-checked label lowers the level only when both of these hold:
+
+- **It's fresh.** The `code-checked labels` line says `no commits since:
+  fresh`. A label added before later commits verified an older revision.
+  Commits after a check are often exactly the corrections a reviewer needs to
+  look at.
+- **Someone allowed added it.** The line says `allowed (kinde-oss/<team>)`.
+
+A **STALE** label lowers nothing. Propose **re-check** (run verify-docs-pr
+again) and, if the user agrees, removing the label so the PR doesn't advertise
+a check it no longer has.
+
+A label marked **NOT ALLOWED** lowers nothing either. Whoever added it isn't
+on the team for that label, so nobody on the list vouched for the claims.
+Propose removing it and running verify-docs-pr, which a team member has to
+confirm.
+
+When the line says **allowed: unknown**, the signed-in account can't read the
+team, for example because it's outside the org. The label lowers nothing in
+this run. Say so, and ask the user to re-run as an org member. Don't propose
+removing it.
 
 With fresh labels, lower the base level like this:
 
@@ -185,11 +241,13 @@ With fresh labels, lower the base level like this:
 | `lv1` | `lv1` | `lv1` |
 | `lv2` | `lv1` | no change (it covers SDK claims only) |
 | `lv3` | `lv2`, but only when every related PR in the set is also freshly checked, or there are none. Otherwise `lv3` | no change |
-| `lv4` | no change (product code doesn't verify an SDK) | the level the PR would get under rules 3 to 5 if it weren't an SDK change (`lv1`, `lv2` or `lv3`) |
+| `lv4` | no change (product code doesn't verify an SDK) | the level the PR would get under rules 4 to 6 if it weren't an SDK change (`lv1`, `lv2` or `lv3`) |
 | `lv5` | `lv5` | `lv5` |
+| `lv6` | `lv6` | `lv6` |
 
-- **lv5 doesn't move.** Code doesn't verify another product's console, and a
-  new page still needs someone to walk through it in the product.
+- **lv5 and lv6 don't move.** Code doesn't verify another product's console, a
+  new page still needs someone to walk through it in the product, and a
+  high-risk change still needs a person to follow every step.
 - **Both labels can apply.** An SDK page that also describes product behaviour
   (for example a dashboard setting the SDK reads) drops from lv4 with
   `sdk-code-checked`, then one more step with `product-code-checked`. With only
@@ -233,12 +291,18 @@ Present a table, one row per PR:
 Keep each reason to one line and tie it to a rule ("one page, steps rewritten",
 "16 pages change plan wording together", "lowered by fresh
 product-code-checked"). The code-checks column reads **fresh product**,
-**fresh SDK**, **fresh both**, **stale: re-check, remove?**, or **none: run
-verify-docs-pr** when the level would drop if a check passed. Under the table,
+**fresh SDK**, **fresh both**, **stale: re-check, remove?**, **not allowed:
+added by @login, remove?**, **allowed unknown: re-run as an org member**, or
+**none: run verify-docs-pr** when the level would drop if a check passed. Under the table,
 list in one place:
 
 - PRs that need redaction, with what to remove
 - PRs whose code-checked label is stale, and how many commits came after it
+- PRs whose code-checked label was added by someone not on the allowed list,
+  and who added it
+- PRs proposed as lv6, with the condition that put them there. Remind the user
+  that a named verifier has to be assigned on each, and don't assign anyone
+  yourself
 - PRs that would drop a level if verify-docs-pr passed
 - sets of related PRs proposed as lv3, and the siblings
 - PRs where the call was close, and the other level considered
@@ -254,6 +318,11 @@ offer **Apply all as proposed (Recommended)**, **Let me change some first** and
 898 lv5, 879 urgent, 892 keep product-code") and show the final list once more
 before applying. If a code-checked label ends up removed, recompute the level
 without it before applying.
+
+Never propose lowering a level that someone raised. When the `level history`
+line shows a higher lv label added after a lower one, keep the raised level
+and name yours as the close call. A level the author set when opening the PR
+can still go either way.
 
 Leave a PR that already has exactly one level alone unless the user named it or
 asked for an audit (`--all`). Even then, change the level only when they confirm.
@@ -276,8 +345,8 @@ the new labels before doing anything else.
 
 For each PR that still matches, write in this order:
 
-1. If the user agreed to remove a stale `product-code-checked` or
-   `sdk-code-checked`, remove it first. An unsupported verification claim is
+1. If the user agreed to remove a stale or not-allowed `product-code-checked`
+   or `sdk-code-checked`, remove it first. An unsupported verification claim is
    the worst label to leave behind if the run stops partway.
 2. Add the new level (and `urgent`, if the user said so) in **one** call. The
    response lists the PR's labels. Check that every label you added is in it.
@@ -285,7 +354,7 @@ For each PR that still matches, write in this order:
 
 ```bash
 # R is the repo from step 1.
-# 1. Only when the user agreed to remove a stale check label:
+# 1. Only when the user agreed to remove a stale or not-allowed check label:
 gh api -X DELETE "repos/$R/issues/$N/labels/product-code-checked" --silent
 # 2. The confirmed level, for example:
 gh api -X POST "repos/$R/issues/$N/labels" -f 'labels[]=lv2' --jq '[.[].name]'
@@ -298,7 +367,8 @@ the old level in place, change nothing else on that PR and report it. Never
 add `product-code-checked` or `sdk-code-checked` here: verify-docs-pr does
 that after its check. Use the REST calls rather than `gh pr edit --add-label`,
 which can fail on repos with classic project boards. Don't remove labels that
-aren't lv labels or a stale code-checked label the user agreed to remove, and
+aren't lv labels or a stale or not-allowed code-checked label the user agreed
+to remove, and
 don't comment on the PR, review it, request reviewers or ping anyone.
 
 Afterwards, re-read the head commit and labels with the same `gh pr view`
