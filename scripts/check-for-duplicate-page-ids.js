@@ -12,7 +12,8 @@ function getRelativePath(filePath) {
   return filePath.substring(srcIndex);
 }
 
-// Function to check for duplicate page_ids
+// Function to check for duplicate page_ids, and for relatedArticles IDs that
+// match no page. The footer drops those links without any warning.
 export function checkForDuplicatePageIds() {
   const logs = [];
 
@@ -20,6 +21,7 @@ export function checkForDuplicatePageIds() {
   const files = globSync(`${docsDirectory}/**/*.mdx`);
 
   const pageIds = new Map();
+  const relatedArticles = [];
   let duplicatesFound = false;
 
   files.forEach((file) => {
@@ -38,6 +40,16 @@ export function checkForDuplicatePageIds() {
     } else {
       logs.push(`No page_id found in: ${getRelativePath(file)}`);
     }
+
+    for (const id of frontmatter.relatedArticles ?? []) {
+      relatedArticles.push({id, file});
+    }
+  });
+
+  const unknownRelated = relatedArticles.filter(({id}) => !pageIds.has(id));
+  unknownRelated.forEach(({id, file}) => {
+    logs.push(`relatedArticles ID matches no page: ${id}`);
+    logs.push(`- ${getRelativePath(file)}`);
   });
 
   if (duplicatesFound) {
@@ -46,9 +58,15 @@ export function checkForDuplicatePageIds() {
     logs.push("No duplicates found.");
   }
 
+  if (unknownRelated.length > 0) {
+    logs.push(`${unknownRelated.length} relatedArticles ID(s) match no page.`);
+  } else {
+    logs.push("All relatedArticles IDs match a page.");
+  }
+
   console.log(logs.join("\n"));
 
-  if (duplicatesFound) {
+  if (duplicatesFound || unknownRelated.length > 0) {
     process.exit(1);
   }
 }
