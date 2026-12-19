@@ -1,0 +1,107 @@
+---
+page_id: f9a4efaf-ae7e-4711-8992-2ddcb5783b7e
+title: Cookies set by Kinde sign-in
+sidebar:
+  order: 9
+  label: Sign-in cookies
+relatedArticles:
+  - 76e2d2d3-830a-43b0-8b7b-8d0b0316b776
+tableOfContents:
+  maxHeadingLevel: 3
+description: "Reference for the cookies Kinde sets during hosted sign-in, what each one does, whether it holds personal data, and how to describe them in your privacy notice"
+featured: false
+deprecated: false
+topics:
+  - authenticate
+  - manage-authentication
+  - privacy
+sdk: []
+languages: []
+audience:
+  - developers
+  - admins
+complexity: beginner
+keywords:
+  - cookies
+  - kbtc
+  - enduser_session_id
+  - refresh_token
+  - _kbrte
+  - aws-waf-token
+  - cookies_required
+  - strictly necessary cookies
+  - privacy notice
+  - cookie policy
+updated: 2026-12-19
+ai_summary: "Reference for the first-party cookies Kinde sets during hosted sign-in: kbtc (binds the sign-in flow to the browser, set on the first redirect into /oauth2/auth, HttpOnly, Secure, SameSite=Lax, lifetime not customisable; missing it causes auth_error with reason cookies_required), enduser_session_id (the Kinde SSO session and its inactivity timeout, configurable per application), refresh_token (holds the refresh token, Path=/oauth2/token, always rotated, default lifetime 15 days, client-specific name refresh_token_ plus the first 6 characters of the client ID when enabled on a custom domain), _kbrte (flag on the app's apex domain that lets front-end SDKs refresh silently, no personal data, cleared at sign-out), and aws-waf-token (set by AWS WAF to block malicious and volumetric traffic). States that none are used for advertising, marketing, analytics or cross-site tracking, and that all can be described as first-party, strictly necessary authentication and security cookies in a privacy notice. Intended for developers and admins, and for teams writing privacy or cookie notices."
+---
+
+When your users sign in through Kinde's hosted pages, Kinde sets a small number of cookies in their browser. They keep the sign-in secure and keep the user signed in. This page lists each cookie, so you can debug sign-in issues and describe the cookies accurately in your own privacy or cookie notice.
+
+None of these cookies are used for advertising, marketing, analytics or cross-site tracking.
+
+## Cookies at a glance
+
+All of these are first-party, strictly necessary cookies. The sections below give the details for each one, including when it's set and what you can configure.
+
+| Cookie | Purpose | Lifetime | Personal data? |
+|---|---|---|---|
+| `kbtc` | Security: binds the sign-in flow to the browser | Can't be customized | No, a random identifier |
+| `enduser_session_id` | Authentication: holds the Kinde SSO session | The session, set per application | A random identifier, linked to the user for the session |
+| `refresh_token` | Authentication: holds the refresh token | 15 days by default, set per application | Holds the refresh token |
+| `_kbrte` | Authentication: lets front-end SDKs refresh silently | Cleared at sign-out | No |
+| `aws-waf-token` | Security: blocks malicious traffic | Set by AWS WAF | — |
+
+### kbtc
+
+`kbtc` is a security cookie. It binds the sign-in flow to the browser, so Kinde can trust that each step of the flow comes from the same browser that started it.
+
+- Kinde sets it on the first redirect to `/oauth2/auth`, before the user enters any details.
+- It's `HttpOnly`, `Secure` and `SameSite=Lax`.
+- Its lifetime can't be customized.
+- It holds a random identifier only. It doesn't contain a name, email address, profile data or a device fingerprint.
+- It tells one browser apart from another. It doesn't identify the physical device or the user.
+
+If the browser blocks this cookie, sign-in fails with an `auth_error` error and the reason `cookies_required`.
+
+### enduser_session_id
+
+`enduser_session_id` holds the user's Kinde SSO session. Browser developer tools often show its name cut short, as `enduser_ses…`.
+
+- It holds a random identifier, which is linked to the signed-in user for the length of the session.
+- It tracks the session's inactivity timeout, which you set per application.
+- If you make sessions non-persistent, the session ends when the user's browser fully quits. Closing a tab or window isn't enough, and on macOS closing the last window usually doesn't quit the browser. If the browser restores the previous session when it reopens, it can restore this cookie too, and the session continues.
+- It supports secure sign-out.
+
+To change session persistence or the inactivity timeout, see [Session management](/authenticate/manage-authentication/session-management/).
+
+### refresh_token
+
+`refresh_token` holds the user's refresh token.
+
+- It uses `Path=/oauth2/token` by default, so the browser only sends it on requests to that path.
+- Kinde always rotates refresh tokens. Each time the token is used, Kinde replaces it with a new one.
+- Its default lifetime is 15 days. You can change it per application in **Settings > Environment > Applications > [your app] > Tokens**.
+
+If you turn on client-specific refresh token cookies, the cookie is named `refresh_token_` followed by the first 6 characters of the application's client ID. This setting is off by default and needs a custom domain. For details, see [Client-specific refresh token cookies](/build/tokens/refresh-tokens/#client-specific-refresh-token-cookies).
+
+### _kbrte
+
+`_kbrte` is a flag for Kinde's front-end SDKs. It tells the SDK that there's an active session and a refresh token, so the SDK can refresh the session silently.
+
+- It's set on your application's apex domain.
+- It holds no personal data.
+- It's strictly necessary for front-end SDK sessions.
+- It's cleared when the user signs out.
+
+### aws-waf-token
+
+AWS WAF sets `aws-waf-token`. Kinde uses AWS WAF to block malicious and volumetric traffic.
+
+## Describe these cookies in your privacy notice
+
+If your privacy or cookie notice covers sign-in, you can describe the cookies on this page as:
+
+- **First-party** cookies.
+- **Strictly necessary** for authentication and security.
+- **Not used** for advertising, marketing, analytics or cross-site tracking.
