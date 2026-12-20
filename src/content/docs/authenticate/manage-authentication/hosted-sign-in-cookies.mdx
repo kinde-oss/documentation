@@ -32,7 +32,7 @@ keywords:
   - strictly necessary cookies
   - privacy notice
   - cookie policy
-updated: 2026-12-19
+updated: 2026-12-20
 ai_summary: "Reference for the first-party cookies Kinde sets during hosted sign-in: kbtc (binds the sign-in flow to the browser, set on the first redirect into /oauth2/auth, HttpOnly, Secure, SameSite=Lax, lifetime not customisable; missing it causes auth_error with reason cookies_required), enduser_session_id (the Kinde SSO session and its inactivity timeout, configurable per application), refresh_token (holds the refresh token, Path=/oauth2/token, always rotated, default lifetime 15 days, client-specific name refresh_token_ plus the first 6 characters of the client ID when enabled on a custom domain), _kbrte (flag on the app's apex domain that lets front-end SDKs refresh silently, no personal data, cleared at sign-out), and aws-waf-token (set by AWS WAF to block malicious and volumetric traffic). States that none are used for advertising, marketing, analytics or cross-site tracking, and that all can be described as first-party, strictly necessary authentication and security cookies in a privacy notice. Intended for developers and admins, and for teams writing privacy or cookie notices."
 ---
 
@@ -70,7 +70,10 @@ If the browser blocks this cookie, sign-in fails with an `auth_error` error and 
 
 - It holds a random identifier, which is linked to the signed-in user for the length of the session.
 - It tracks the session's inactivity timeout, which you set per application.
-- If you make sessions non-persistent, the session ends when the user's browser fully quits. Closing a tab or window isn't enough, and on macOS closing the last window usually doesn't quit the browser. If the browser restores the previous session when it reopens, it can restore this cookie too, and the session continues.
+- If you make sessions non-persistent in **Settings > Environment > Applications > [your app] > Sessions**, the session ends when the user's browser fully quits. Closing a tab or window isn't enough, and on macOS closing the last window usually doesn't quit the browser. If the browser restores the previous session when it reopens, it can restore this cookie too, and the session continues.
+
+    ![non-persistent SSO session policy in application sessions settings](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/6ccf5987-8ac9-4de0-7aa6-a2981fe10f00/socialsharingimage)
+
 - It supports secure sign-out.
 
 To change session persistence or the inactivity timeout, see [Session management](/authenticate/manage-authentication/session-management/).
@@ -82,6 +85,8 @@ To change session persistence or the inactivity timeout, see [Session management
 - It uses `Path=/oauth2/token` by default, so the browser only sends it on requests to that path.
 - Kinde always rotates refresh tokens. Each time the token is used, Kinde replaces it with a new one.
 - Its default lifetime is 15 days. You can change it per application in **Settings > Environment > Applications > [your app] > Tokens**.
+
+    ![refresh token expiry in application tokens settings](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/c227c11a-2cc0-4219-ae65-984dc708b500/socialsharingimage)
 
 If you turn on client-specific refresh token cookies, the cookie is named `refresh_token_` followed by the first 6 characters of the application's client ID. This setting is off by default and needs a custom domain. For details, see [Client-specific refresh token cookies](/build/tokens/refresh-tokens/#client-specific-refresh-token-cookies).
 
