@@ -28,10 +28,10 @@ keywords:
   - billing period
   - access token
   - plan limits
-updated: 2026-08-24
+updated: 2026-12-21
 featured: false
 deprecated: false
-ai_summary: "Explains how Kinde calculates monthly active users (MAU) and monthly active organizations (MAO), and where to view those metrics in the dashboard. A user counts as one MAU in a billing period if they are issued at least one access token, regardless of how many times they sign in. Users created and deleted before signing in are not counted; users who sign in and are deleted in the same period still count. For MAO, an organization is active when it has at least two users and at least one of those users is active in the billing period. Organizations created and deleted in the same period count only if those conditions are met. Totals appear in the dashboard; detailed MAU and MAO figures are under Plan and payments. Free plans show progress toward limits; paid plans show costs in the current billing cycle. Intended for admins and business owners tracking usage and billing."
+ai_summary: "Explains how Kinde calculates monthly active users (MAU) and monthly active organizations (MAO), and where to view those metrics in the dashboard. A user counts as one MAU in a billing period if they are issued at least one access token, regardless of how many times they sign in. Users created and deleted before signing in are not counted; users who sign in and are deleted in the same period still count. An organization counts as one MAO when at least two different users are each issued an access token for that organization (carrying its org_code) in the billing period, whether by signing in, switching into the organization, or refreshing a token; organizations with a single active user are not counted. Membership size, roles, and other members' status don't matter, activity in other organizations doesn't count, and activity from earlier periods doesn't carry over. Organizations created and deleted in the same period count only if two different users were issued tokens for them before deletion. Totals appear in the dashboard; detailed MAU and MAO figures are under Plan and payments. Free plans show progress toward limits; paid plans show costs in the current billing cycle. Intended for admins and business owners tracking usage and billing."
 ---
 
 Monthly active users (MAU) and monthly active organizations (MAO) help you track growth and understand usage against your plan.
@@ -46,9 +46,25 @@ If a user is created and deleted before signing in, they are not counted in MAU.
 
 If you are a B2B company, your business customers are managed in Kinde as organizations.
 
-For MAO, an organization is active when it has at least two users, and at least one of those users is active during the billing period (they signed in to the organization).
+Kinde counts one MAO for every organization that is active during a billing period. An organization is active when at least two different users are each issued an access token for that organization during the period. Organizations with only one active user are not counted.
 
-If an organization is created and deleted in the same monthly billing period, it is counted as MAO only if those conditions are met.
+A user is issued an access token for an organization when they sign in to it, switch into it, or when your app refreshes their token for that organization. These tokens include the organization's `org_code` claim. Every successful token refresh counts, even if the previous token had not expired.
+
+MAO is based on token activity, not membership. The number of members in an organization, their roles, and whether other members are suspended don't affect the count. Activity is also counted per organization, so a user signing in to a different organization adds nothing to this one. Tokens issued without an `org_code`, such as for users who don't belong to any organization, don't count toward any organization.
+
+Only access tokens issued during the current billing period count. Activity from earlier periods doesn't carry over. A suspended user can't sign in or refresh their token, so they add no new activity, but tokens they were issued earlier in the same period still count.
+
+If an organization is created and deleted in the same billing period, it is counted as MAO only if two different users were issued access tokens for it before it was deleted.
+
+For example:
+
+| Scenario | Counted as MAO? |
+| --- | --- |
+| 2 members, both sign in to the organization during the period | Yes |
+| 2 members, only one signs in during the period | No |
+| 10 members, nobody signs in during the period | No |
+| 2 members, one signs in, and the other only signs in to a different organization | No, not for this organization |
+| 2 members, one signs in, and the other's session silently refreshes their token for the organization during the period | Yes |
 
 ## How to check your MAU and MAO
 
