@@ -32,8 +32,10 @@ keywords:
   - cancel_at parameter
   - one-time purchases forfeited
   - cancel plan for deleted user
-updated: 2026-11-14
-ai_summary: "Guide to canceling a customer's subscription in Kinde through three methods: the customer's own cancel action on the Plan page in the self-serve portal, canceling a user (B2C) or organization (B2B) plan from the Billing page in the Kinde admin, or the Management API. Explains the plan's Cancellation takes effect setting (immediately by default, or at the end of the earliest or latest billing period) and how admins or the API can override it. Covers scheduled cancellations, Keep plan and Cancel now options, mixed-interval proration, Stripe sync, one-time purchase forfeiture rules, the cancel_at parameter and cancellation revert endpoint, canceling plans for deleted users, and the plan cancellation request workflow. Intended for developers, business owners, and admins."
+  - delete user with active plan
+  - delete organization with active plan
+updated: 2026-12-21
+ai_summary: "Guide to canceling a customer's subscription in Kinde through three methods: the customer's own cancel action on the Plan page in the self-serve portal, canceling a user (B2C) or organization (B2B) plan from the Billing page in the Kinde admin, or the Management API. Explains the plan's Cancellation takes effect setting (immediately by default, or at the end of the earliest or latest billing period) and how admins or the API can override it. Covers scheduled cancellations, Keep plan and Cancel now options, mixed-interval proration, Stripe sync, one-time purchase forfeiture rules, the cancel_at parameter and cancellation revert endpoint, canceling plans before deleting a user or an organization, and canceling plans of users deleted with an active plan, and the plan cancellation request workflow. Intended for developers, business owners, and admins."
 ---
 
 While we would rather customers didn't cancel their subscription to your services, they do need to be able to. There are three ways to do this.
@@ -209,20 +211,33 @@ While the plan is still active in Kinde:
 
 To fix this, cancel the plan in Kinde as well. You can do this from the customer's Billing page or with the Management API.
 
+## Cancel plans before deleting a user or an organization
+
+You can't delete a user or an organization while it has an active plan with a subscription linked to the billing provider. The price doesn't matter: a plan with a recurring charge of zero still has a subscription in Stripe. For an organization, this includes the organization's own plan and the plan of every user who is billed in that organization.
+
+Cancel those plans first, with **Immediately** selected, then delete the user or organization. A scheduled cancellation doesn't help: the plan stays active until the scheduled date, and so does the block. If a cancellation is already scheduled, select **Cancel now** on the Billing page. See [Keep plan or cancel now from admin](#keep-plan-or-cancel-now-from-admin).
+
+Some plans don't need cancelling:
+
+- **A plan with no recurring charge at all.** Kinde ends it as part of the delete, the same way an immediate cancellation does.
+- **A plan that has already ended.** Plans that have ended never block a delete.
+
+A plan with a one-time purchase whose payment is still pending, or has failed, also blocks the delete, even if the plan has no recurring charge, until that purchase is settled or the plan is cancelled.
+
+In the Kinde admin, Kinde checks this when you select **Delete user** or **Delete organization**, and lists the plans to cancel with a link to each Billing page. See [Delete or suspend users](/manage-users/access-control/delete-or-suspend-users/#if-the-user-has-an-active-plan) and [Delete an organization](/build/organizations/delete-organization/#if-the-organization-has-active-plans).
+
+With the Management API, `DELETE /api/v1/user` returns `USER_HAS_ACTIVE_BILLING_AGREEMENTS`, and `DELETE /api/v1/organization/{org_code}` returns `BILLING_CUSTOMER_HAS_AGREEMENTS`. The error message lists the agreement IDs to cancel. Cancel each one with `DELETE /api/v1/billing/agreements/{agreement_id}?cancel_at=immediately`, then retry the delete. See [Cancel a plan via API](#cancel-a-plan-via-api).
+
 ## Cancel a plan for a deleted user
 
-This situation applies to users (B2C). Kinde does not let you delete an organization that still has billing agreements, so cancel the organization's plan before you delete the organization.
+This applies to users who were deleted while they still had an active plan, before Kinde started blocking those deletes. Their plan may still be active, and Stripe may still be charging it.
 
-<Aside type="warning">
-
-Deleting a user does not cancel their plan. Cancel the plan before you delete the user.
-
-</Aside>
-
-If the user is already deleted, their Billing page is no longer available, but you can still cancel the plan with the Management API:
+The user's Billing page is no longer available, but you can still cancel the plan with the Management API:
 
 1. Find the agreement ID. In the Stripe Dashboard for the Stripe account Kinde created for this environment, open the customer's subscription and look for `kinde_agreement_id` in the subscription's metadata. Open that Dashboard from **Settings > Environment > Billing** by selecting **Update Stripe information**.
 2. Send a `DELETE` request to `/api/v1/billing/agreements/{agreement_id}`. See [Cancel a plan via API](#cancel-a-plan-via-api).
+
+If the user was billed in an organization, the **Can't delete this organization yet** dialog also gives you the agreement ID when you try to delete that organization.
 
 If you cannot find the agreement ID, contact support and include your Kinde domain.
 

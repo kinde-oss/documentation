@@ -1,7 +1,7 @@
 ---
 page_id: b446e1d8-812d-4070-badd-9602a549063e
 title: Delete an organization
-description: Guide for safely deleting organizations including data cleanup considerations, user reassignment, and irreversible deletion process with safety precautions.
+description: Guide for safely deleting organizations including data cleanup considerations, user reassignment, cancelling active plans, and irreversible deletion process with safety precautions.
 sidebar:
   order: 9
 relatedArticles:
@@ -16,17 +16,20 @@ topics:
   - data-management
 sdk: []
 languages: []
-audience: developers
+audience:
+  - developers
+  - admins
 complexity: intermediate
 keywords:
   - delete organization
   - organization removal
   - data cleanup
   - user reassignment
-updated: 2024-01-15
+  - delete organization with active plan
+updated: 2026-12-21
 featured: false
 deprecated: false
-ai_summary: Guide for safely deleting organizations including data cleanup considerations, user reassignment, and irreversible deletion process with safety precautions.
+ai_summary: "Guide for safely deleting organizations including data cleanup considerations, user reassignment, and irreversible deletion process with safety precautions. Explains that an organization can't be deleted while its own plan, or the plan of a user billed in it, is active with a billing provider subscription; the Can't delete this organization yet dialog lists those plans to cancel immediately (BILLING_CUSTOMER_HAS_AGREEMENTS in the Management API). Ended plans and plans with no recurring charge at all don't block, and billing history is kept."
 ---
 
 You can delete organizations in Kinde, but doing so removes all users from the organization, and deletes organization settings, feature flags, and data.
@@ -40,6 +43,7 @@ Deleting an organization cannot be reversed, so we recommend you:
 - [Reassign users to other organizations](/manage-users/about/manage-users-across-organizations/) (if you need to)
 - Review [feature flags](/releases/feature-flags/manage-feature-flags/) that might only apply to this organization
 - [Export any data](/manage-your-account/your-data/exporting-data/) that you want
+- [Cancel active plans](#if-the-organization-has-active-plans) of the organization and of users billed in it, with immediate effect
 
 ## Deleting an organization
 
@@ -47,3 +51,30 @@ Deleting an organization cannot be reversed, so we recommend you:
 2. In the list, find the organization you want to delete.
 3. Select the three dots menu at the far right and then select **Delete organization**.
 4. In the confirmation window that appears, select **Yes, I definitely want to delete**, and then select **Delete organization**.
+
+## If the organization has active plans
+
+You can't delete an organization while it has an active plan with a subscription linked to the billing provider. This includes the organization's own plan and the plan of any user who is billed in the organization. When you select **Delete organization** in that case, Kinde opens **Can't delete this organization yet** instead of the confirmation window.
+
+![can't delete organization dialog in kinde](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/4ebb64b2-c8b1-4c11-37ec-e9a3ebab9b00/socialsharingimage)
+
+The dialog lists each plan to cancel:
+
+- **The organization's plan**, with a **Go to billing** link to the organization's Billing page.
+- **The plan of a user** billed in the organization, with a **Go to billing** link to that user's Billing page.
+- **The plan of a user who has been deleted.** This user has no Billing page, so the dialog shows the agreement ID instead. Cancel it with the Management API. See [Cancel a plan for a deleted user](/billing/manage-plans/cancel-plans/#cancel-a-plan-for-a-deleted-user).
+
+The dialog lists up to 10 plans. If there are more, it shows how many more.
+
+Cancel each plan with **Immediately** selected, then delete the organization. If a plan is set to cancel at the end of the billing period, the cancel dialog preselects that date, so choose **Immediately** instead. If a cancellation is already scheduled, select **Cancel now** on the Billing page. See [Cancel a plan in the Kinde admin](/billing/manage-plans/cancel-plans/#cancel-a-plan-in-the-kinde-admin).
+
+These plans don't block the delete:
+
+- Plans that have already ended.
+- Plans with no recurring charge at all. Kinde ends them when the organization is deleted.
+
+A plan whose recurring charge is priced at zero still has a subscription in the billing provider, so it blocks the delete. A plan with a one-time purchase whose payment is pending or has failed also blocks the delete, even if it has no recurring charge.
+
+The organization's billing history is kept after the delete, including past plans and invoices.
+
+The same rule applies to the Management API: `DELETE /api/v1/organization/{org_code}` returns `BILLING_CUSTOMER_HAS_AGREEMENTS` and lists the agreement IDs to cancel. See [Cancel plans before deleting a user or an organization](/billing/manage-plans/cancel-plans/#cancel-plans-before-deleting-a-user-or-an-organization).
