@@ -34,7 +34,7 @@ keywords:
 updated: 2026-07-19
 featured: false
 deprecated: false
-ai_summary: "Guide to adding Kinde authentication to a Supabase project by configuring Kinde as a custom OAuth provider. Covers creating a Kinde back-end web application, enabling sign-in methods, and copying domain, client ID, and client secret. Walks through Supabase Auth custom provider setup with OIDC auto-discovery, issuer URL, scopes including offline_access for refresh tokens, and Allowed Callback URLs. Shows how to call signInWithOAuth with the custom:kinde provider and implement Next.js login, register, and logout buttons plus an OAuth callback route using the with-supabase starter. Includes steps to test registration and verify users appear in both Kinde and Supabase. Intended for developers integrating Kinde Auth with Supabase."
+ai_summary: "Guide to adding Kinde authentication to a Supabase project by configuring Kinde as a custom OAuth provider. Covers creating a Kinde back-end web application, enabling sign-in methods, and copying domain, client ID, and client secret. Walks through Supabase Auth custom provider setup with OIDC auto-discovery, issuer URL, scopes including offline to request a Kinde provider refresh token, and Allowed Callback URLs. Shows how to call signInWithOAuth with the custom:kinde provider and implement Next.js login, register, and logout buttons plus an OAuth callback route using the with-supabase starter. Includes steps to test registration and verify users appear in both Kinde and Supabase. Intended for developers integrating Kinde Auth with Supabase."
 ---
 
 You can use Kinde as a custom OAuth provider in Supabase so users sign in with Kinde while Supabase manages the session in your app.
@@ -50,15 +50,17 @@ This guide walks through connecting Kinde to Supabase Auth, then adding sign-in,
 
 ### 1. Set up a Kinde application
 
-1. Sign in to your Kinde dashboard. On the home page, select **Add application**.
-2. Enter a name for the application (e.g., "Supabase") and select **Back-end web** as the application type. Select **Save**.
-3. Select **Other back end** from the SDK list, then select **Save**.
-4. Go to the **Authentication** page, enable the authentication methods you want (e.g., Email + Password, Google, Facebook), and select **Save**.
-5. Go to the **Details** page and copy the **Domain** (or [Custom domain](/build/domains/pointing-your-domain/)), **Client ID**, and **Client Secret**. You’ll need these in the next step.
+1. Sign in to your Kinde dashboard.
+2. Go to **Settings > Environment > Applications** and select the **Customer identity** tab.
+3. Select **Add application**.
+4. Enter a name for the application (e.g., "Supabase") and select **Back-end web** as the application type. Select **Save**.
+5. Select **Other back end** from the SDK list, then select **Save**.
+6. Go to the **Authentication** page, enable the authentication methods you want (e.g., Email + Password, Google, Facebook), and select **Save**.
+7. Go to the **Details** page and copy the **Domain** (or [Custom domain](/build/domains/pointing-your-domain/)), **Client ID**, and **Client Secret**. You’ll need these in the next step.
 
 ### 2. Configure your Supabase project
 
-1. Sign in to your [Supabase dashboard](https://supabase.com/).
+1. Sign in to your [Supabase dashboard](https://supabase.com/dashboard).
 2. If you don’t have a project yet, create one by selecting **New Project** and completing setup.
 3. Go to **Authentication > CONFIGURATION > Sign In / Providers**.
 4. Scroll down to the **Custom Providers** section and select **New Provider**. A window opens.
@@ -80,7 +82,7 @@ This guide walks through connecting Kinde to Supabase Auth, then adding sign-in,
 
     ![supabase custom auth provider screen 2](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/66af62b7-dc62-4758-db12-81c1767c8f00/socialsharingimage)
 8. Copy the **Callback URL** provided by Supabase. You’ll add this to Kinde next.
-9. Select **Update provider**.
+9. Select **Create and enable provider**.
 10. Go to your Kinde application **Details** page and paste the callback URL into the **Allowed Callback URLs** field. In the **Allowed logout redirect URLs** field, add your local and production app origins (for example, `http://localhost:3000` and `https://your-app.com`) so users return to your app after logout. Select **Save**.
 
     ![supabase kinde callback url screen](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/43fe4fd7-e12c-4c8b-7b92-56ab47a62100/socialsharingimage)
@@ -112,15 +114,20 @@ To add Kinde authentication to a Next.js app with Supabase:
     npx create-next-app -e with-supabase
     ```
 
-2. Add the following to your `.env.local` file:
+2. Open the **Connect** panel in your Supabase project and select **Framework**.
+3. Make sure **Next.js** is selected as the framework and **App Router** is selected as the variant.
+4. Under **Add files**, copy the **Project URL** and **Publishable key** from the `.env.local` tab.
+5. Rename `.env.example` to `.env.local` in the root of your Next.js app. Set the following variables using the **Project URL** and **Publishable key** you copied from Supabase and the **Domain** you copied from Kinde:
 
-    ```env title="env.local"
+    ```env title=".env.local"
+    NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<your-supabase-publishable-key>
     NEXT_PUBLIC_KINDE_DOMAIN=https://<your_business>.kinde.com
     ```
 
-    You can use either your Kinde domain (`https://your_business.kinde.com`) or your [Custom domain](/build/domains/pointing-your-domain/) (`https://auth.your_business.com`). Use the same domain you used for the Issuer URL in the previous step.
+    You can use either your Kinde domain (`https://your_business.kinde.com`) or your [Custom domain](/build/domains/pointing-your-domain/) (`https://auth.your_business.com`). Use the same domain you entered as the **Issuer URL** in Supabase.
 
-3. Create the required files:
+6. Create the required files:
 
     ```bash
     mkdir -p app/auth/callback
@@ -129,7 +136,7 @@ To add Kinde authentication to a Next.js app with Supabase:
     touch app/auth/callback/route.ts
     ```
 
-4. Open `components/login-button.tsx`, enter the following code, and save the file:
+7. Open `components/login-button.tsx`, enter the following code, and save the file:
 
     ```tsx title="components/login-button.tsx"
     "use client";
@@ -156,7 +163,7 @@ To add Kinde authentication to a Next.js app with Supabase:
     }
     ```
 
-5. Open `components/register-button.tsx`, enter the following code, and save the file:
+8. Open `components/register-button.tsx`, enter the following code, and save the file:
 
     ```tsx title="components/register-button.tsx"
     "use client";
@@ -186,7 +193,7 @@ To add Kinde authentication to a Next.js app with Supabase:
     }
     ```
 
-6. Open `app/auth/callback/route.ts`, enter the following code, and save the file:
+9. Open `app/auth/callback/route.ts`, enter the following code, and save the file:
 
     ```ts title="app/auth/callback/route.ts"
     import { createClient } from "@/lib/supabase/server";
@@ -214,28 +221,45 @@ To add Kinde authentication to a Next.js app with Supabase:
     }
     ```
 
-7. Open `components/auth-button.tsx` and replace the login/sign-up page links with OAuth buttons:
+10. Replace the sign-in and sign-up links in `components/auth-button.tsx` with the OAuth buttons:
 
-    - Remove the `Link` imports and `<Link href="/auth/login">` / `<Link href="/auth/sign-up">` buttons.
-    - Add the following imports:
+    ```diff lang="tsx" title="components/auth-button.tsx"
+    -import Link from "next/link";
+    -import { Button } from "./ui/button";
+    import { createClient } from "@/lib/supabase/server";
+    +import { LoginButton } from "./login-button";
+    import { LogoutButton } from "./logout-button";
+    +import { RegisterButton } from "./register-button";
 
-        ```tsx
-        import { LoginButton } from "./login-button";
-        import { RegisterButton } from "./register-button";
-        ```
+    export async function AuthButton() {
+      const supabase = await createClient();
 
-    - Update the logged-out state to render:
+      // You can also use getUser() which will be slower.
+      const { data } = await supabase.auth.getClaims();
 
-        ```tsx
-        <div className="flex gap-2">
-          <LoginButton />
-          <RegisterButton />
+      const user = data?.claims;
+
+      return user ? (
+        <div className="flex items-center gap-4">
+          Hey, {user.email}!
+          <LogoutButton />
         </div>
-        ```
+      ) : (
+        <div className="flex gap-2">
+    -      <Button asChild size="sm" variant={"outline"}>
+    -        <Link href="/auth/login">Sign in</Link>
+    -      </Button>
+    -      <Button asChild size="sm" variant={"default"}>
+    -        <Link href="/auth/sign-up">Sign up</Link>
+    -      </Button>
+    +      <LoginButton />
+    +      <RegisterButton />
+        </div>
+      );
+    }
+    ```
 
-    - Keep the logged-in state the same — show the user email and `<LogoutButton />`.
-
-8. Open `components/logout-button.tsx` and replace the entire file with the following. This signs out of Supabase and redirects to Kinde logout:
+11. Open `components/logout-button.tsx` and replace the entire file with the following. This signs out of Supabase and redirects to Kinde logout:
 
     ```tsx title="components/logout-button.tsx"
     "use client";
@@ -256,16 +280,22 @@ To add Kinde authentication to a Next.js app with Supabase:
     }
     ```
 
-9. Open `lib/supabase/proxy.ts` and change the unauthenticated redirect from `/auth/login` to `/`:
+12. Open `lib/supabase/proxy.ts` and change the unauthenticated redirect from `/auth/login` to `/`:
 
-    ```ts title="lib/supabase/proxy.ts"
-    url.pathname = "/";
+    ```diff lang="ts" title="lib/supabase/proxy.ts"
+        const url = request.nextUrl.clone();
+    -    url.pathname = "/auth/login";
+    +    url.pathname = "/";
+        return NextResponse.redirect(url);
     ```
 
-10. Open `app/protected/page.tsx` and change the unauthenticated redirect from `/auth/login` to `/`:
+13. Open `app/protected/page.tsx` and change the unauthenticated redirect from `/auth/login` to `/`:
 
-    ```ts title="app/protected/page.tsx"
-    redirect("/");
+    ```diff lang="tsx" title="app/protected/page.tsx"
+      if (error || !data?.claims) {
+    -    redirect("/auth/login");
+    +    redirect("/");
+      }
     ```
 
 ### 4. Test user authentication
@@ -284,7 +314,7 @@ To add Kinde authentication to a Next.js app with Supabase:
 
 4. Go to your Kinde dashboard > **Users**. You’ll see the new user in the list.
 
-5. Go to your Supabase dashboard > **Authentication > MANAGE > Users**. You’ll see the same user there.
+5. Go to your [Supabase dashboard](https://supabase.com/dashboard) > **Authentication > MANAGE > Users**. You’ll see the same user there.
 
     ![supabase kinde user management screen](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/4056bfe1-e8d4-46cb-af36-da87d4fbbc00/socialsharingimage)
 
