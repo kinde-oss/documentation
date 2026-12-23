@@ -29,10 +29,11 @@ keywords:
   - self sign-up
   - user blocklist
   - Management API
-updated: 2026-08-31
+  - delete user with active plan
+updated: 2026-12-21
 featured: false
 deprecated: false
-ai_summary: "Guide for Kinde Owners and Admins to delete or suspend users from the Users list. Covers permanent deletion with confirmation, suspending a user (Suspended badge and sign-in error), and restoring a suspended user. Notes that deleted users may sign up again if self-sign-up is allowed. Links to suspending an organization. Explains that suspend or delete immediately ends SSO sessions and invalidates refresh tokens, but issued access tokens remain valid until expiry whether the action is taken in the dashboard or Management API. FAQ states there is no built-in identifier blocklist; workarounds include post-authentication workflows, user.created webhooks, and PATCH /api/v1/user. Intended for admins and developers managing user access."
+ai_summary: "Guide for Kinde Owners and Admins to delete or suspend users from the Users list. Covers permanent deletion with confirmation, the Can't delete this user yet dialog shown when the user has an active plan with a billing provider subscription that must be cancelled immediately first (USER_HAS_ACTIVE_BILLING_AGREEMENTS in the Management API), suspending a user (Suspended badge and sign-in error), and restoring a suspended user. Notes that deleted users may sign up again if self-sign-up is allowed. Links to suspending an organization. Explains that suspend or delete immediately ends SSO sessions and invalidates refresh tokens, but issued access tokens remain valid until expiry whether the action is taken in the dashboard or Management API. FAQ states there is no built-in identifier blocklist; workarounds include post-authentication workflows, user.created webhooks, and PATCH /api/v1/user. Intended for admins and developers managing user access."
 ---
 
 If you want to prevent access by a user, you can delete or suspend them. 
@@ -60,6 +61,31 @@ Deleting a user is a permanent action and cannot be undone.
 4. Check the **Yes, I definitely want to delete** checkbox and select **Delete user**. The user will be deleted.
 
 When the user tries to sign in, they will be prompted to sign up (if self-sign-up is allowed in your business).
+
+### If the user has an active plan
+
+You can't delete a user who has an active plan with a subscription linked to the billing provider. When you select **Delete user** for such a user, Kinde opens **Can't delete this user yet** instead of the confirmation window.
+
+![can't delete user dialog in kinde](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/387df5d7-d30e-41d0-a92b-6f620a8c7000/socialsharingimage)
+
+The dialog lists each plan to cancel, with the organization it belongs to, and a **Go to billing** link to the user's Billing page for that plan.
+
+Cancel every plan in the dialog before you delete the user:
+
+1. Select **Go to billing** for one of the plans.
+2. If the plan shows **Cancellation scheduled**, select **Cancel now**. Otherwise, select **Cancel plan**, choose **Immediately**, and confirm. See [Cancel a plan in the Kinde admin](/billing/manage-plans/cancel-plans/#cancel-a-plan-in-the-kinde-admin).
+3. Return to **Users** and select **Delete user** again. If the dialog still lists plans, repeat steps 1 and 2 for each of them.
+4. When no plans are left to cancel, the confirmation window opens. Delete the user as described above.
+
+<Aside type="warning">
+
+Cancel with **Immediately** selected. If the plan is set to cancel at the end of the billing period, the cancel dialog preselects that date, and the plan stays active, and the user undeletable, until then. If a cancellation is already scheduled, select **Cancel now** on the Billing page. The dialog shows a hint for each plan where this applies.
+
+</Aside>
+
+A plan with no recurring charge at all doesn't block the delete. Kinde ends it when the user is deleted. This doesn't apply to a plan whose recurring charge is priced at zero: that plan still has a subscription in the billing provider, so it blocks the delete. A plan with a one-time purchase whose payment is pending or has failed also blocks the delete, even if it has no recurring charge.
+
+The same rule applies to the Management API: `DELETE /api/v1/user` returns `USER_HAS_ACTIVE_BILLING_AGREEMENTS` with the agreement IDs to cancel. See [Cancel plans before deleting a user or an organization](/billing/manage-plans/cancel-plans/#cancel-plans-before-deleting-a-user-or-an-organization).
 
 ## Suspend a user
 

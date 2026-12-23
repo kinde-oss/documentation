@@ -141,6 +141,9 @@ export default defineConfig({
     "/authenticate/social-sign-in/":
       "/authenticate/social-sign-in/add-social-sign-in/",
     
+    "/billing/manage-subscribers/one-time-charges/":
+      "/billing/manage-subscribers/one-time-purchases/",
+
     // Billing section subfolder redirects
     "/billing/about-billing/":
       "/billing/about-billing/about-billing/",
@@ -159,6 +162,8 @@ export default defineConfig({
     
     // Build section subfolder redirects
     "/build/applications/":
+      "/build/applications/about-applications/",
+    "/build/applications/add-and-manage-applications/":
       "/build/applications/about-applications/",
     "/build/self-service-portal/":
       "/build/self-service-portal/about-self-service-portal/",
