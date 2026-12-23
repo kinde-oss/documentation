@@ -36,10 +36,10 @@ keywords:
   - sign-up policy
   - error code 9698
   - access_denied
-updated: 2026-12-23
+updated: 2026-12-24
 featured: false
 deprecated: false
-ai_summary: "Guide to the business blocklist in Kinde, under Settings > Business > Blocklist. It holds two lists that apply to every environment of the business. Blocked email domains stop self-service sign-up, including invitations, for the domain and its subdomains, with error code 9698. Blocked IP addresses and CIDR ranges are refused at the authorize endpoint (access_denied redirect to the callback) and the token endpoint (403 access_denied) for every grant type. Covers who can edit the lists (update:business_information, not members limited to some environments), entry formats and validation (one per line, leading @ or *. stripped, ranges no wider than /8 for IPv4 or /16 for IPv6, up to 1,000 entries per list), what is not covered (existing users, users you create, Management API, SAML and WS-Fed sign-in, device flow, already-issued access tokens), and how the IP address is determined, including the server-side code exchange caveat."
+ai_summary: "Guide to the business blocklist in Kinde, under Settings > Business > Blocklist. It holds two lists that apply to every environment of the business. Blocked email domains stop self-service sign-up, including invitations, for the domain and its subdomains, with error code 9698. Blocked IP addresses and CIDR ranges are refused at the authorize endpoint (access_denied redirect to the callback) and the token endpoint (403 access_denied) for every grant type. Covers who can edit the lists (update:business_information, not members limited to some environments), entry formats and validation (one per line, leading @ or *. stripped, ranges no wider than /8 for IPv4 or /16 for IPv6, up to 1,000 entries per list), what is not covered (existing users, email changes, users you create, Management API, SAML and WS-Fed sign-in, device flow, already-issued access tokens), and how the IP address is determined, including custom domains behind Cloudflare or another CDN and the server-side code exchange caveat. Available on all Kinde plans."
 ---
 
 The business blocklist lets you keep unwanted sign-ups and traffic out of your applications. It holds two lists.
@@ -52,6 +52,8 @@ The business blocklist lets you keep unwanted sign-ups and traffic out of your a
 The blocklist belongs to your business, not to an environment. Both lists apply to every environment at once, so you only need to maintain them in one place. Both lists are empty until you add entries.
 
 </Aside>
+
+The blocklist is available on all Kinde plans.
 
 ## Edit the blocklist
 
@@ -102,13 +104,16 @@ When a person registers, Kinde checks the domain of their email address. If the 
 | Users added from the Kinde admin console                                   | No      |
 | Bulk user import                                                           | No      |
 | SCIM provisioning from a directory                                         | No      |
+| Converting an access request or subscriber into a user                     | No      |
 | Phone-only and username-only sign-up                                       | No      |
 
 **Invitations are blocked.** Unlike [Block disposable email addresses](/build/set-up-options/block-disposable-emails/), the blocklist applies to people accepting an invitation. Your business wrote the list, so an organization member cannot invite someone at a domain your business has blocked.
 
 **Existing users are not affected.** The check runs at registration only. A user who already has an account on a domain you add later continues to sign in as normal. To stop an existing user from signing in, [suspend or delete the user](/manage-users/add-and-edit/add-and-edit-users/).
 
-**Users you create are not checked.** If you add a user yourself, through the admin console, the Management API, bulk import, or SCIM, the blocklist does not apply.
+**Users you create are not checked.** If you add a user yourself, through the admin console, the Management API, bulk import, or SCIM, the blocklist does not apply. Converting an access request or a subscriber into a user is also not checked.
+
+**Email changes are not checked.** A user who already has an account can change their email address to one on a blocked domain.
 
 ### What the person signing up sees
 
@@ -131,7 +136,17 @@ Kinde refuses requests from a blocked address at two points, for every applicati
 
 ### How Kinde determines the IP address
 
-Kinde uses the address of the client that connects to Kinde. When requests pass through Cloudflare or another proxy, Kinde reads the address the proxy reports.
+Kinde checks the address that connects to it. What that address is depends on what sits between your users and Kinde.
+
+- **No proxy in front of Kinde.** Kinde sees the user's own address.
+- **Your custom domain is behind Cloudflare.** Kinde also checks the visitor address that Cloudflare reports, so you can block users by their own address.
+- **Your custom domain is behind another CDN or proxy.** Kinde sees only the address of the CDN or proxy, so blocking a user's own address has no effect.
+
+<Aside type="warning">
+
+Do not block the addresses of a CDN or proxy that sits in front of your custom domain. Every user who connects through a blocked address is refused, not only the ones you want to keep out.
+
+</Aside>
 
 <Aside type="warning">
 
