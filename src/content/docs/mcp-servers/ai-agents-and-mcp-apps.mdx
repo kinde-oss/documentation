@@ -23,12 +23,14 @@ keywords:
   - MCP server authentication
   - resource URL
   - trusted agent hosts
+  - agent callback URLs
+  - agent consent
   - protected resource metadata
   - CIMD
-updated: 2026-12-09
+updated: 2026-12-23
 featured: false
 deprecated: false
-ai_summary: "Guide to setting up an AI agents and MCP application in Kinde for an MCP server or API that you host. Covers creating the application, setting the Resource URL, configuring protected resource metadata with the scoped issuer, validating tokens against your main issuer, adding trusted agent hosts, and plan limits."
+ai_summary: "Guide to setting up an AI agents and MCP application in Kinde for an MCP server or API that you host. Covers creating the application, setting the Resource URL, configuring protected resource metadata with the scoped issuer, validating tokens against your main issuer, adding trusted agent hosts, approving agent callback URLs, asking users to approve agents, and plan limits."
 ---
 
 Use an **AI agents and MCP** application for an MCP server, or any other API, that you host. AI agents connect to your server on behalf of your users. Kinde signs your users in and issues the access tokens that agents send to your server's **Resource URL**.
@@ -97,7 +99,7 @@ Trusted agent hosts are available on the Kinde Plus plan or higher. See [pricing
 
 </Aside>
 
-Agents from Claude and ChatGPT, and local agents that register themselves with a `localhost` callback, can connect to your application without any setup. If you build your own agent and host it on your own domain; or run a local agent that identifies with its own client ID metadata document then add that domain (or the metadata document's host) under **Trusted agent hosts** so Kinde accepts it.
+Agents from Claude and ChatGPT, and local agents that register themselves with a `localhost` callback, can connect to your application without any setup. If you host your own agent on your own domain, or run a local agent that identifies with its own client ID metadata document, add that domain (or the metadata document's host) under **Trusted agent hosts** so Kinde accepts it.
 
 1. Select **View details** on your AI agents and MCP application.
 2. In **Trusted agent hosts**, enter each domain on a new line, for example `agent.example.com`. You can add up to 10 hosts.
@@ -113,6 +115,36 @@ Rules for trusted agent hosts:
 Only add domains you fully control. Don't add shared hosting domains, such as a pages or CDN domain, because someone else can host an agent there.
 
 </Aside>
+
+## Approve agent callback URLs
+
+If an agent registers itself with a callback on a domain you don't control, such as a hosted agent platform, approve its exact callback URL instead of trusting the whole domain.
+
+1. Select **View details** on your AI agents and MCP application.
+2. In **Agent callback URLs**, enter each URL on a new line, for example `https://agents.example.com/oauth/callback`. You can add up to 20 URLs.
+3. Select **Save**.
+
+Rules for agent callback URLs:
+- Enter the full, exact URL. Wildcards and fragments (`#`) aren't accepted.
+- Use `https`, or an app scheme in reverse domain name form, for example `com.example.agent:/callback`.
+- The agent must also name the same URL when it registers or in its client ID metadata document.
+- Callbacks on the user's own device (`http://localhost` or `http://127.0.0.1`) and callbacks on `claude.ai`, `claude.com`, and `chatgpt.com` don't need an entry, and are refused here.
+
+<Aside type="warning">
+
+Any agent that registers can use an approved callback URL. If many accounts share the callback, as on a hosted agent platform, also turn on **Ask users to approve agents**.
+
+</Aside>
+
+## Ask users to approve agents
+
+Turn on **Ask users to approve agents** to show users a consent screen before an agent gets access on their behalf.
+
+1. Select **View details** on your AI agents and MCP application.
+2. In the **AI agents and MCP** section, turn on **Ask users to approve agents**.
+3. Select **Save**.
+
+Kinde remembers each approval for 30 days, per user and organization. After that, the user is asked again.
 
 ## AI agent app plan limits
 
