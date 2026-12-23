@@ -154,7 +154,6 @@ const sidebarData = [
           {label: "Enable AI agent sign-in", link: "/mcp-servers/management-mcp-server/enable-agent-sign-in/"},
           {label: "ChatGPT", link: "/mcp-servers/management-mcp-server/chatgpt/"},
           {label: "Claude", link: "/mcp-servers/management-mcp-server/claude/"},
-          {label: "Grok", link: "/mcp-servers/management-mcp-server/grok/"},
           {
             label: "Environment API key",
             autogenerate: {directory: "mcp-servers/management-mcp-server/environment-api-key"},
