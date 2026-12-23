@@ -39,7 +39,7 @@ keywords:
 updated: 2026-12-24
 featured: false
 deprecated: false
-ai_summary: "Guide to the business blocklist in Kinde, under Settings > Business > Blocklist. It holds two lists that apply to every environment of the business. Blocked email domains stop self-service sign-up, including invitations, for the domain and its subdomains, with error code 9698. Blocked IP addresses and CIDR ranges are refused at the authorize endpoint (access_denied redirect to the callback) and the token endpoint (403 access_denied) for every grant type. Covers who can edit the lists (update:business_information, not members limited to some environments), entry formats and validation (one per line, leading @ or *. stripped, ranges no wider than /8 for IPv4 or /16 for IPv6, up to 1,000 entries per list), what is not covered (existing users, email changes, users you create, Management API, SAML and WS-Fed sign-in, starting or approving a device flow sign-in, already-issued access tokens), and how the IP address is determined, including custom domains behind Cloudflare or another CDN and the server-side code exchange caveat. Available on all Kinde plans."
+ai_summary: "Guide to the business blocklist in Kinde, under Settings > Business > Blocklist. It holds two lists that apply to every environment of the business. Blocked email domains stop self-service sign-up, including invitations, for the domain and its subdomains, with error code 9698. Blocked IP addresses and CIDR ranges are refused at the authorize endpoint (access_denied redirect to the callback) and the token endpoint (403 access_denied) for every grant type. Covers who can edit the lists (update:business_information, not members limited to some environments), entry formats and validation (one per line, leading @ or *. stripped, ranges no wider than /8 for IPv4 or /16 for IPv6, up to 1,000 entries per list), what is not covered (existing users, email changes, users you create, Management API, SAML and WS-Fed sign-in, starting or approving a device flow sign-in, already-issued access tokens, and the user profile, introspection, and revocation endpoints), and how the IP address is determined, including custom domains behind Cloudflare or another CDN and the server-side code exchange caveat. Available on all Kinde plans."
 ---
 
 The business blocklist lets you keep unwanted sign-ups and traffic out of your applications. It holds two lists.
@@ -63,8 +63,6 @@ The blocklist is available on all Kinde plans.
 4. Select **Save**.
 
 Saving replaces each list with what is in the box, so to remove an entry, delete its line and save. Changes take effect on the next request, in every environment.
-
-{/* TODO: screenshot of Settings > Business > Blocklist with both lists filled in */}
 
 ### Who can edit the blocklist
 
@@ -139,7 +137,7 @@ Kinde refuses requests from a blocked address at two points, for every applicati
 Kinde checks the address that connects to it. What that address is depends on what sits between your users and Kinde.
 
 - **No proxy in front of Kinde.** Kinde sees the user's own address.
-- **Your custom domain is behind Cloudflare.** Kinde also checks the visitor address that Cloudflare reports, so you can block users by their own address.
+- **Your custom domain is behind Cloudflare.** Kinde also checks the visitor address that Cloudflare reports, so you can block users by their own address. This applies when you [proxy your Kinde auth pages through Cloudflare](/authenticate/custom-configurations/proxy-your-kinde-auth-pages-through-cloudflare/).
 - **Your custom domain is behind another CDN or proxy.** Kinde sees only the address of the CDN or proxy, so blocking a user's own address has no effect.
 
 <Aside type="warning">
@@ -157,6 +155,7 @@ If your application exchanges the authorization code or refreshes tokens from yo
 ### What is not covered
 
 - **Access tokens that have already been issued** stay valid until they expire. Your application checks them without contacting Kinde. Refreshing them from a blocked address is refused.
+- **The user profile, token introspection, and token revocation endpoints** (`/oauth2/v2/user_profile`, `/oauth2/introspect`, and `/oauth2/revoke`) do not check the IP blocklist. A blocked address that already holds a valid token can still call them.
 - **The Kinde Management API** does not check the blocklist.
 - **SAML and WS-Federation sign-in**, where Kinde is the identity provider for another application, does not check the IP blocklist.
 - **Starting and approving a device sign-in** in the device authorization flow do not check the IP blocklist. The device's request for tokens is checked, so a device on a blocked address cannot get tokens.
