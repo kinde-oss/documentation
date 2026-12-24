@@ -37,8 +37,8 @@ keywords:
   - feature gating
   - account api
   - management api
-updated: 2026-12-19
-ai_summary: "Guide to reading a customer's billing entitlements and plan status in Kinde. Explains the Account API GET /account_api/v1/entitlements endpoint, which uses the signed-in user's access token and returns entitlements from the user's active personal plan or, if they have none and hold the org:read:billing permission, their organization's plan. Notes that the response has a single org_code, no status or expires_on field, that subscribed_on is the subscription date rather than an active indicator, and that starting_after and next_page_starting_after page through entitlements without switching organizations. Covers the Management API endpoints GET /api/v1/billing/entitlements (scope read:billing_entitlements) and GET /api/v1/billing/agreements (scope read:billing_agreements), which need a billing customer ID in the format customer_xxx rather than a user ID or org code, and return 400 for an invalid customer ID. Shows how to find the customer ID on the user or organization Billing page or with expand=billing on GET /api/v1/user and GET /api/v1/organization, and how to use the agreement expires_on date to check whether a plan is still active. Intended for developers and integration engineers gating features on billing plans."
+updated: 2026-12-24
+ai_summary: "Guide to reading a customer's billing entitlements and plan status in Kinde. Explains the Account API GET /account_api/v1/entitlements endpoint, which uses the signed-in user's access token and returns entitlements from the user's active personal plan or, if they have none and hold the org:read:billing permission, their organization's plan. Notes that the response has a single org_code, no status or expires_on field, that subscribed_on is the subscription date rather than an active indicator, and that starting_after and next_page_starting_after page through entitlements without switching organizations. Covers the Management API endpoints GET /api/v1/billing/entitlements (scope read:billing_entitlements) and GET /api/v1/billing/agreements (scope read:billing_agreements), which need a billing customer ID in the format customer_xxx rather than a user ID or org code, and fail for an invalid customer ID. Shows how to find the customer ID on the user or organization Billing page or with expand=billing on GET /api/v1/user and GET /api/v1/organization, and how to check whether a plan is still active by looking for its plan_code in the list of active agreements, because expires_on is always null there. Intended for developers and integration engineers gating features on billing plans."
 ---
 
 Entitlements are the features a customer gets from their plan. You can read them in two ways:
@@ -131,7 +131,7 @@ curl -H "Authorization: Bearer <M2M_ACCESS_TOKEN>" \
 
 Add `expand=plans` to include the customer's plans in the response.
 
-If `customer_id` isn't a valid billing customer ID, for example when you pass a user ID or an org code, the request fails with a `400` error.
+If `customer_id` isn't a valid billing customer ID, for example when you pass a user ID or an org code, the request fails.
 
 ## Check whether a plan is still active
 
@@ -142,6 +142,10 @@ curl -H "Authorization: Bearer <M2M_ACCESS_TOKEN>" \
   "https://<YOUR_DOMAIN>/api/v1/billing/agreements?customer_id=customer_0195ac80a14c2ca2cec97d026d864de0"
 ```
 
-Each agreement in the response has a `plan_code` and an `expires_on` date. Use `expires_on` to tell whether the plan is still active. Each agreement also lists its entitlements.
+The response lists **active** agreements only, each with its `plan_code` and entitlements. To check whether a customer is on a plan, look for its `plan_code` in the list. When `has_more` is `true`, check the next page before you decide. When a plan ends, its agreement is no longer returned. If the customer has no active plan, `agreements` is an empty array.
 
-An invalid `customer_id` returns a `400` error here too.
+Don't use `expires_on` for this check. It is always `null` here, because agreements that have ended are left out.
+
+An agreement with a scheduled cancellation is returned until the cancellation takes effect. An agreement with an unpaid invoice is also returned, because a missed payment doesn't end the plan in Kinde.
+
+If `customer_id` isn't a valid billing customer ID, the request fails with a `400` error.
