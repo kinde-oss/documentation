@@ -152,7 +152,14 @@ function fakeClone(dir) {
     assert.equal(run.status, 0, run.stderr);
     return run.stdout.trim();
   };
-  const files = { "engine/billing/plan_rules.zz": 'label "Turn on turbo mode"', "engine/shared/build.zz": "x", "README.md": "x" };
+  const files = {
+    "engine/billing/plan_rules.zz": 'label "Turn on turbo mode"',
+    "engine/shared/build.zz": "x",
+    "README.md": "x",
+    // Not the product's UI, so a term found only here doesn't count.
+    ".agent/notes.zz": "Agent notes label",
+    "engine/guide.md": "Guide only label"
+  };
   for (const [path, body] of Object.entries(files)) {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
     writeFileSync(join(repo, path), body);
@@ -172,7 +179,7 @@ test("the public-repo check reads what is internal from the clone, by absolute o
   for (const relative of [false, true]) {
     let sha;
     const pr = { ...answers.pr };
-    const files = [{ ...answers.files[0], patch: "@@ -3 +3 @@\n-Old.\n+Select **Turn on turbo mode**, then **No such button**." }];
+    const files = [{ ...answers.files[0], patch: "@@ -3 +3 @@\n-Old.\n+Select **Turn on turbo mode**, then **No such button**, **Agent notes label** or **Guide only label**." }];
     const out = spawnFacts({ ...answers, files, pr }, (dir) => {
       const clone = fakeClone(dir);
       sha = clone.sha.slice(0, 10);
@@ -193,7 +200,7 @@ test("the public-repo check reads what is internal from the clone, by absolute o
       "plan_rules.zz"
     ].sort());
     assert.match(found, / names:\[acme\/widget, forge\.corp\.example\/acme\/widget\/src\/x\]$/);
-    assert.match(out, /found in the product: 1\/2; not found: "No such button"$/m);
+    assert.match(out, /found in the product: 1\/4; not found: "Agent notes label" "Guide only label" "No such button"$/m);
   }
 });
 

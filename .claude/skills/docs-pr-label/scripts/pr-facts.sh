@@ -362,7 +362,8 @@ for N in "${PRS[@]}"; do
   if [ "$KINDE_OK" = 1 ]; then
     if [ -n "$UI" ]; then
       pat="$WORK/ui-terms"; printf '%s\n' "$UI" >"$pat"
-      hits=$(git -C "$KINDE_REPO" grep -h -o -F -f "$pat" "$KINDE_REF" -- 2>/dev/null | sort -u || true)
+      # Not dot folders or Markdown: tool settings and notes aren't the product's UI.
+      hits=$(git -C "$KINDE_REPO" grep -h -o -F -f "$pat" "$KINDE_REF" -- ':(exclude).*' ':(exclude)*.md' 2>/dev/null | sort -u || true)
       n=0; ok=0; miss=""
       while IFS= read -r u; do
         n=$((n+1))
