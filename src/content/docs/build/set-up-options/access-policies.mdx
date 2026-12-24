@@ -35,10 +35,11 @@ keywords:
   - passkeys
   - profile sync
   - MFA OTP expiration
-updated: 2026-12-08
+  - resend verification code
+updated: 2026-12-24
 featured: false
 deprecated: false
-ai_summary: "Guide to configuring global access policies at the environment level in Kinde via Settings > Environment > Policies. Explains how settings apply to all organizations by default. Some can be overridden per organization on the Kinde Plus and Scale plans. Block disposable email addresses stays environment-wide and cannot be set per organization. Covers allowing or disabling self sign-up, restricting sign-up to allowed email domains, enabling organization creation during registration for B2B self-serve onboarding, signing users into their most recent organization, passkeys on paid plans, syncing user profiles from social and enterprise identity providers on sign-in, MFA and OTP code expiration duration, and member invitations. The Invitations section is on the Policies page for every business. Allow invitations is off until switched on, Invite application is required while it is on, and a warning appears when the selected application has no Application login URI. Includes a quick reference table for common policy combinations and links to related guides for per-organization policies, disabling sign-up, organization creation flows, and the self-serve portal Members switch. Intended for business owners, product managers, and developers configuring onboarding and authentication access rules."
+ai_summary: "Guide to configuring global access policies at the environment level in Kinde via Settings > Environment > Policies. Explains how settings apply to all organizations by default. Some can be overridden per organization on the Kinde Plus and Scale plans. Block disposable email addresses stays environment-wide and cannot be set per organization. Covers allowing or disabling self sign-up, restricting sign-up to allowed email domains, enabling organization creation during registration for B2B self-serve onboarding, signing users into their most recent organization, resending the same email or SMS verification code while it has more than a minute left (off by default), passkeys on paid plans, syncing user profiles from social and enterprise identity providers on sign-in, MFA and OTP code expiration duration, and member invitations. The Invitations section is on the Policies page for every business. Allow invitations is off until switched on, Invite application is required while it is on, and a warning appears when the selected application has no Application login URI. Includes a quick reference table for common policy combinations and links to related guides for per-organization policies, disabling sign-up, organization creation flows, and the self-serve portal Members switch. Intended for business owners, product managers, and developers configuring onboarding and authentication access rules."
 ---
 
 Access policies are the ground rules for who can join your product and how sign-in works across your entire Kinde environment. Settings here apply to every organization by default, so they are the first place to shape onboarding, security, and the experience your customers have when they register or sign in.
@@ -124,6 +125,25 @@ This works well if your app already has its own organization switcher and you wa
 
 See [Sign users in to last organization](/authenticate/manage-authentication/sign-in-to-last-org/) for more details.
 
+### Option to resend the same verification code
+
+<Aside>
+
+The **resend the same verification code** policy is off by default. It applies to the whole environment and cannot be set per organization.
+
+</Aside>
+
+By default, each time a user asks for another email or SMS code, Kinde sends a new one and the previous code stops working. If the first message arrives late, the user can end up entering a code that has already been replaced.
+
+Switch this on to resend the code the user already has, as long as it has more than a minute left. Every message with that code works, whichever arrives first, until the code expires or Kinde sends a new one. This helps if your users often wait on slow email or SMS delivery.
+
+![The switch to resend the same verification code, in the Sign in section of the Policies page](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/33bff297-27ff-4e96-7b62-7197475dd000/public)
+
+- Resending does not extend the code. It still expires based on when it was first sent, and a resent email shows the time left. To change how long codes last, see [MFA/OTP Code expiration duration](#mfaotp-code-expiration-duration).
+- Kinde still sends a new code if the current one has a minute or less left, if the user switches to a different email address, phone number, or delivery method, or if they start signing in again. If your code expiration duration is 1 minute, every resend sends a new code.
+
+You can also change this policy with the Kinde Management API. Send `is_otp_resend_same_code_enabled` to [`PATCH /api/v1/environment/policies`](/kinde-apis/management#tag/environments/patch/api/v1/environment/policies) with the `update:environment_policies` scope.
+
 ### Passkeys
 
 <Aside type="upgrade">
@@ -183,4 +203,5 @@ Some global access policies can be overridden for an individual organization if 
 | Allow only people from `specificdomain.com` to sign up to your applications.                    | Select **Allow self sign-up** and enter `specificdomain.com` in the **Allowed domains** list. |
 | Block sign-ups from known disposable email addresses.                                           | Switch on **Block disposable email addresses**. This applies to the whole environment.        |
 | Allow anyone to sign up to your applications and create an organization if they are a business. | Select **Allow self sign-up** and **Allow organization creation on sign up**.                 |
+| Send users the same code again while it has more than a minute left.                            | Switch on the **resend the same verification code** policy.                                   |
 | Let organization members invite other people into their organization.                           | Select **Allow invitations** and choose an **Invite application**.                            |
