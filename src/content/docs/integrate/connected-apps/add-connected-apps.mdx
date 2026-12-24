@@ -100,7 +100,9 @@ This final step needs to be performed in your own app, using that app’s langua
 
    - `<KINDE_URL>` with your Kinde business url, e.g. `mybiz.kinde.com`
    - `<KEY>` with the unique key you gave your connected app
-   - `<USER_ID>` with the user id you got in step 1
+   - `<USER_ID>` with the user id you got in step 1
+
+   To connect an organization instead of a user, replace `user_id=<USER_ID>` with `org_code=<ORG_CODE>`. Use one or the other, not both.
 
    Note: The `auth_url` endpoint is a Kinde management API endpoint, therefore you will need a token to call this API.
 
@@ -130,6 +132,18 @@ This final step needs to be performed in your own app, using that app’s langua
 
 8. You’re ready to use the connection. Below is an example API call to Google Drive.
 
+### **Keep access over time**
+
+Call the `connected_apps/token` endpoint each time you need a token, instead of storing the token. If the token has expired, Kinde renews it with the provider and returns a new one. The user does not need to be signed in.
+
+A `session_id` has no expiry date in Kinde. It works until one of these happens:
+
+- You revoke it, or disconnect the app in Kinde.
+- The user or organization is deleted in Kinde.
+- The provider stops accepting the refresh token. For example, the user removes your app's access, or the token is not used for a long time (six months for Google, 90 days for Microsoft).
+
+If the endpoint returns the error code `INVALID_SESSION`, ask the user to connect again with a new auth URL. If it returns `ERROR_RETRIEVING_TOKENS`, try again later.
+
 ### **Example connected app access - Google Drive**
 
 1. In your code or using Postman, call the Google Drive API to list files. The URL is `https://www.googleapis.com/drive/v3/files` .
@@ -147,7 +161,7 @@ This final step needs to be performed in your own app, using that app’s langua
 
 ## **Disconnect a connected app**
 
-You can disconnect a connected app from Kinde, however this does not revoke permissions. To revoke permissions you need to call the `/connected apps/revoke` endpoint.
+You can disconnect a connected app from Kinde, however this does not revoke permissions. To revoke permissions, send a `POST` request to `https://<KINDE_URL>/api/v1/connected_apps/revoke?session_id=<SESSION_ID>`.
 
 1. Go to **Settings > Connected Apps**.
 2. Select the three dots menu on the tile for the connected app, then select **Disconnect**. A confirmation window pops up.
