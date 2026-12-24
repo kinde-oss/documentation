@@ -1,0 +1,65 @@
+# Policy CI for the docs PR automation
+# (planning/docs-pr-automation/specs/00-docs-ai-gate.md#acceptance-criteria-and-tests).
+#
+# Runs every suite when the workflows, the gate action, the Worker, the policy,
+# the grading skill or the code owners change. Everything is offline: a fake
+# clock, GitHub, model and database. No secret, no model, no spend, and a
+# read-only token, so it is safe on a pull request from a fork.
+#
+# scripts/docs-ai-gate/test/workflows.test.mjs checks that no suite is left out.
+# Content-only pull requests do not start this, so do not make it a required
+# check: it would wait forever on them.
+name: docs-ai-policy-tests
+
+on:
+  pull_request:
+    paths:
+      - ".github/**"
+      - ".claude/skills/**"
+      - "scripts/docs-ai-gate/**"
+      - "scripts/docs-gate/**"
+      - "CODEOWNERS"
+      - "package.json"
+      - "package-lock.json"
+  push:
+    branches: [main]
+    paths:
+      - ".github/**"
+      - ".claude/skills/**"
+      - "scripts/docs-ai-gate/**"
+      - "scripts/docs-gate/**"
+      - "CODEOWNERS"
+      - "package.json"
+      - "package-lock.json"
+
+permissions: {}
+
+concurrency:
+  group: docs-ai-policy-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      # Each suite reports even when an earlier one fails.
+      - name: Spending policy and workflow rules
+        run: node --test scripts/docs-ai-gate/test/*.test.mjs
+      - name: Ledger service
+        if: "!cancelled()"
+        run: node --test scripts/docs-ai-gate/worker/test/*.test.mjs
+      - name: Level gate
+        if: "!cancelled()"
+        run: node --test scripts/docs-gate/test/*.test.mjs

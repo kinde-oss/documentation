@@ -1,0 +1,78 @@
+# The docs-ai comment commands (planning/docs-pr-automation/specs/00-docs-ai-gate.md#comment-commands).
+#
+#   /docs-ai approve      Write role or above, not the PR's author. Spending
+#                         approval for the PR's current head only.
+#   /docs-ai regrade      A giant. One fresh grade.
+#   /docs-ai walkthrough  A giant, on an lv5 or lv6 same-repository PR by the
+#                         Kinde team or an approved writer.
+#   @claude review        The PR's author, in the Kinde team or an approved
+#                         writer, on a ready PR, within the round limits.
+#
+# The comment must be exactly one command line. Runs main's copy only (issue
+# comments always run the default branch's workflow) and never checks out PR
+# code. No model runs here.
+#
+# Jobs:
+#   command  Screens the payload, then sends only the PR and comment ID to the
+#            ledger with this job's OIDC token, through the docs-ai-gate action.
+#            The ledger rereads the comment, the PR and the commenter's roles
+#            live through the App, and records the accepted command once by its
+#            request ID, comment:<id>. Redelivery returns the first answer.
+#   reply    Posts the one-line reply, built from fixed text only. The only job
+#            that writes to the PR.
+#
+# No concurrency group: GitHub would cancel a pending run when a third comment
+# arrives. The ledger records each command atomically instead.
+name: docs-ai-commands
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  command:
+    # A cheap filter. The action parses the exact command and the ledger checks
+    # everything again live.
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.comment.user.type != 'Bot' &&
+      (contains(github.event.comment.body, '/docs-ai') ||
+      contains(github.event.comment.body, '@claude review'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DOCS_AI_LEDGER_URL: ${{ vars.DOCS_AI_LEDGER_URL }}
+    outputs:
+      reply: ${{ steps.command.outputs.reply }}
+    steps:
+      - name: Check out main for the gate action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Send the command to the ledger
+        id: command
+        uses: ./.github/actions/docs-ai-gate
+        with:
+          operation: command
+
+  reply:
+    needs: command
+    if: needs.command.outputs.reply != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Reply on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          REPLY: ${{ needs.command.outputs.reply }}
+        run: gh api "repos/$REPO/issues/$PR/comments" -f body="$REPLY" > /dev/null
