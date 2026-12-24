@@ -109,7 +109,7 @@ To read a single entitlement by its feature key, use [Get entitlement](/kinde-ap
 
 ## Find the billing customer ID
 
-The Management API billing endpoints need a **billing customer ID**. It looks like `customer_0195ac80a14c2ca2cec97d026d864de0`. It isn't the same as a user ID or an org code. See [Billing identifiers](/billing/about-billing/billing-concepts-terms/#billing-identifiers).
+To read entitlements and agreements with the Management API, you need a **billing customer ID**. It looks like `customer_0195ac80a14c2ca2cec97d026d864de0`. It isn't the same as a user ID or an org code. See [Billing identifiers](/billing/about-billing/billing-concepts-terms/#billing-identifiers).
 
 **In Kinde**, open the user or the organization and select **Billing**. You will find the `customer_id` in the Plan card.
 
@@ -131,6 +131,8 @@ curl -H "Authorization: Bearer <M2M_ACCESS_TOKEN>" \
 
 Add `expand=plans` to include the customer's plans in the response.
 
+The response includes up to 10 entitlements by default. If `has_more` is `true`, send the request again with a larger `page_size`, up to 500, to get them all in one response.
+
 If `customer_id` isn't a valid billing customer ID, for example when you pass a user ID or an org code, the request fails.
 
 ## Check whether a plan is still active
@@ -142,7 +144,9 @@ curl -H "Authorization: Bearer <M2M_ACCESS_TOKEN>" \
   "https://<YOUR_DOMAIN>/api/v1/billing/agreements?customer_id=customer_0195ac80a14c2ca2cec97d026d864de0"
 ```
 
-The response lists **active** agreements only, each with its `plan_code` and entitlements. To check whether a customer is on a plan, look for its `plan_code` in the list. When `has_more` is `true`, check the next page before you decide. When a plan ends, its agreement is no longer returned. If the customer has no active plan, `agreements` is an empty array.
+The response lists **active** agreements only, each with its `plan_code` and entitlements. To check whether a customer is on a plan, look for its `plan_code` in the list. When a plan ends, its agreement is no longer returned. If the customer has no active plan, `agreements` is an empty array.
+
+The response includes up to 10 agreements by default. If `has_more` is `true`, check the next page before you decide. To get it, send the request again with `starting_after` set to the `id` of the last agreement in the response.
 
 Don't use `expires_on` for this check. It is always `null` here, because agreements that have ended are left out.
 
