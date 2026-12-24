@@ -33,7 +33,7 @@ keywords:
   - automation
   - subscription events
   - payment events
-updated: 2026-11-13
+updated: 2026-12-24
 ---
 
 Kinde's billing webhooks are outbound calls Kinde makes to your specified endpoint when particular billing events occur. You can use them to keep your application synchronized with Kinde's billing events, trigger automated actions to provide a seamless experience for your customers, and reduce the load on your support team. 
@@ -70,8 +70,8 @@ For example, this is the `data` object for the `customer.agreement_cancelled` ev
 
 ### A customer cancels their subscription
 * **Trigger**:`customer.agreement_cancelled`
-* **Description**: Triggered when the customer's subscription agreement ends in the billing provider—for example when Stripe sends `customer.subscription.deleted`. If someone only **schedules** a cancellation for the end of a billing period, the webhook does not fire until that effective date (when the subscription is actually removed), not at the moment they click cancel. See [When a cancellation takes effect](/billing/manage-plans/cancel-plans/#when-a-cancellation-takes-effect).
-* **Example**: Automatically deactivate premium features for a user in your application, initiate an offboarding sequence, or update their status in your CRM to "cancelled".
+* **Description**: Triggered when the customer's subscription ends in the billing provider—for example when Stripe sends `customer.subscription.deleted`. This includes a plan change that replaces the old subscription, and a subscription that Stripe ends after failed payment retries. If someone only **schedules** a cancellation for the end of a billing period, the webhook does not fire until that effective date (when the subscription is actually removed), not at the moment they click cancel. See [When a cancellation takes effect](/billing/manage-plans/cancel-plans/#when-a-cancellation-takes-effect).
+* **Example**: Check whether the customer still has an active plan, then deactivate premium features, initiate an offboarding sequence, or update their status in your CRM to "cancelled". Don't remove access on this event alone, because the customer may have moved to another plan. See [Restrict access when a customer cancels or doesn't pay](/billing/manage-subscribers/restrict-access-unpaid-or-cancelled/).
 
 ### A new agreement is created for a customer
 - **Trigger:** `customer.agreement_created`
@@ -80,8 +80,8 @@ For example, this is the `data` object for the `customer.agreement_cancelled` ev
 
 ### A customer's invoice becomes overdue
 * **Trigger:** `customer.invoice_overdue`
-* **Description**: Triggered when a customer's invoice becomes overdue. Usually only triggered in cases where payment is not automated.
-* **Example**: Send automated reminders to the customer about their outstanding payment, trigger a temporary suspension of services, or notify your accounts receivable team for follow-up.
+* **Description**: Triggered when a customer's subscription becomes past due in Stripe. This happens when an automatic card payment fails on renewal, or when an invoice sent by email passes its due date. It can be sent more than once while the subscription is past due. The customer's plan stays active in Kinde.
+* **Example**: Send automated reminders to the customer about their outstanding payment, start a grace period before you restrict access, or notify your accounts receivable team for follow-up.
 
 ### Metered usage is recorded against a plan feature
 * **Trigger:** `customer.meter_usage_updated`
@@ -90,7 +90,7 @@ For example, this is the `data` object for the `customer.agreement_cancelled` ev
 
 ### A payment from a customer fails
 * **Trigger:** `customer.payment_failed`
-* **Description**: Triggered when a customer's payment attempt fails, for example due to insufficient funds or incorrect credit card details.
+* **Description**: Triggered when a customer's payment attempt fails, for example due to insufficient funds or incorrect credit card details. The customer's plan stays active in Kinde.
 * **Example**: Initiate a dunning process, prompt the customer to update their payment method, or temporarily restrict access to features until payment is resolved.
 
 ### A payment from a customer succeeds
