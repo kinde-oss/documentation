@@ -38,7 +38,7 @@ keywords:
   - account api
   - management api
 updated: 2026-12-24
-ai_summary: "Guide to reading a customer's billing entitlements and plan status in Kinde. Explains the Account API GET /account_api/v1/entitlements endpoint, which uses the signed-in user's access token and returns entitlements from the user's active personal plan or, if they have none and hold the org:read:billing permission, their organization's plan. Notes that the response has a single org_code, no status or expires_on field, that subscribed_on is the subscription date rather than an active indicator, and that starting_after and next_page_starting_after page through entitlements without switching organizations. Covers the Management API endpoints GET /api/v1/billing/entitlements (scope read:billing_entitlements) and GET /api/v1/billing/agreements (scope read:billing_agreements), which need a billing customer ID in the format customer_xxx rather than a user ID or org code, and fail for an invalid customer ID. Shows how to find the customer ID on the user or organization Billing page or with expand=billing on GET /api/v1/user and GET /api/v1/organization, and how to check whether a plan is still active by looking for its plan_code in the list of active agreements, because expires_on is always null there. Intended for developers and integration engineers gating features on billing plans."
+ai_summary: "Guide to reading a customer's billing entitlements and plan status in Kinde. Explains the Account API GET /account_api/v1/entitlements endpoint, which uses the signed-in user's access token and returns entitlements from the user's active personal plan or, if they have none and hold the org:read:billing permission, their organization's plan. Notes that the response has a single org_code, no status or expires_on field, that subscribed_on is the subscription date rather than an active indicator, that next_page_starting_after is an entitlement ID rather than a pointer to another organization, and that a larger page_size returns all entitlements when has_more is true. Covers the Management API endpoints GET /api/v1/billing/entitlements (scope read:billing_entitlements) and GET /api/v1/billing/agreements (scope read:billing_agreements), which need a billing customer ID in the format customer_xxx rather than a user ID or org code, and fail for an invalid customer ID. Shows how to find the customer ID on the user or organization Billing page or with expand=billing on GET /api/v1/user and GET /api/v1/organization, and how to check whether a plan is still active by looking for its plan_code in the list of active agreements, because expires_on is always null there. Intended for developers and integration engineers gating features on billing plans."
 ---
 
 Entitlements are the features a customer gets from their plan. You can read them in two ways:
@@ -93,7 +93,7 @@ Because organization entitlements depend on `org:read:billing`, this endpoint is
   },
   "metadata": {
     "has_more": false,
-    "next_page_starting_after": "entitlement_0195ac80a14e8d71f42b98e75d3c61ad"
+    "next_page_starting_after": null
   }
 }
 ```
@@ -103,7 +103,8 @@ Keep these points in mind when you read it:
 - The response has a single `org_code`. It doesn't list entitlements for each organization the user belongs to.
 - There is no status or `expires_on` field. To check whether a plan is still active, use the [billing agreements](#check-whether-a-plan-is-still-active) endpoint.
 - `subscribed_on` is the date the user subscribed to the plan. It doesn't tell you whether the plan is still active.
-- `next_page_starting_after` and the `starting_after` query parameter page through the entitlements in this response. They don't switch to another organization.
+- The response includes up to 10 entitlements by default. If `has_more` is `true`, send the request again with a larger `page_size` to get them all in one response.
+- `next_page_starting_after` is an entitlement ID, or `null` when `has_more` is `false`. It doesn't point to another organization.
 
 To read a single entitlement by its feature key, use [Get entitlement](/kinde-apis/frontend/#tag/billing/get/account_api/v1/entitlement).
 
