@@ -1,0 +1,55 @@
+# Spending alerts for docs-ai-gate
+# (planning/docs-pr-automation/specs/00-docs-ai-gate.md#alerts-and-the-off-switch).
+#
+# Every hour, asks the ledger which alerts are due and posts each to Slack once:
+#   - 50%, 75% and 90% of the month's allowance (settled charges plus the holds
+#     of running jobs, replays excluded)
+#   - a PR reaching its allowance, after which no further Claude jobs run on it
+# The ledger records what is due and what was posted, so a late, skipped or
+# repeated run never posts a threshold twice. A failed Slack post fails this run
+# visibly and is retried on the next one.
+#
+# No model runs here, so DOCS_AI_PAUSED does not stop it. The weekly breakdown by
+# job, PR and author (scripts/docs-ai-gate/alerts.mjs weeklyBreakdown) goes in
+# the daily nudge's Monday post (docs-nudge.yml, row C8).
+#
+# Runs main's copy only: the ledger accepts this workflow's OIDC token only from
+# main, and the job does not start on any other ref. The Slack webhook is given
+# to the one step that posts, never to the dependency install.
+name: docs-ai-alerts
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time, and never cancel one halfway through posting.
+concurrency:
+  group: docs-ai-alerts
+  cancel-in-progress: false
+
+jobs:
+  alerts:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Post due spending alerts to Slack
+        env:
+          DOCS_AI_LEDGER_URL: ${{ vars.DOCS_AI_LEDGER_URL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_KINDE_DOCS_PR_WEBHOOK_URL }}
+        run: node scripts/docs-ai-gate/alerts.mjs

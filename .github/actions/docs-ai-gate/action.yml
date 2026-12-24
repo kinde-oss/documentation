@@ -1,0 +1,195 @@
+# docs-ai-gate: the spending check every Claude job runs before and after its
+# Claude step. Spec: planning/docs-pr-automation/specs/00-docs-ai-gate.md
+#
+# operation: reserve
+#   Reserves the job's maximum cost with the ledger service, authenticated with
+#   this job's GitHub OIDC token (the job needs `id-token: write`; there is no
+#   stored ledger token). Until a reservation is allowed, ANTHROPIC_BASE_URL
+#   points at a closed local port, so a Claude step that runs anyway reaches no
+#   model. When allowed, it starts the call guard on 127.0.0.1 and points
+#   ANTHROPIC_BASE_URL at it for the rest of the job. The guard checks every
+#   inference request (model, price mode, turns, time, input bound, response
+#   limit and dollars) before it is sent. Start the Claude step only when
+#   `state` is `allowed` and `model` is `claude-opus-5-5`, with `--model
+#   claude-opus-5-5 --max-turns <max-turns>` or simply `claude-args`.
+#   Set DOCS_AI_UPSTREAM_KEY in this step's env (not the job's) to let the
+#   guard hold the API key: the Claude step then gets only a placeholder key,
+#   which the guard replaces, so it cannot call the API around the guard.
+# operation: settle
+#   Run with `if: always()` after the Claude step. Reads the guard's record of
+#   every call, settles the reservation and writes `attempt-file` as
+#   {reservation_id, prompt_revision, settlement}.
+# operation: command
+#   For docs-ai-commands.yml on issue_comment. Reads the event payload, ignores
+#   edits, ordinary issues, bots and anything but exactly one command line, and
+#   sends only the PR and comment ID to the ledger (POST /v1/commands), which
+#   rereads the comment, PR and roles live and records an accepted command.
+#   Outputs `outcome`, `reason`, `command` and a one-line `reply` (empty when
+#   nothing should be posted). Never calls a model and needs no checkout of PR code.
+# operation: intent
+#   For docs-grade.yml on a PR event. Sends main's classification of the head
+#   (`head-file`, from scripts/docs-gate/intents.mjs head) to POST /v1/intents,
+#   which records the automatic grade intent after the quiet period. No model.
+# operation: results
+#   Publishes `result-file` through POST /v1/results. A Grade becomes the
+#   docs-grade check, an Evidence its verifier's check, and either reconciles
+#   the gate. Outputs `state` (published, recorded for one walkthrough page, or
+#   refused) and `reason`, which for a recorded page says why it counts for less
+#   than its evidence claims. A head that moved on is not a failure.
+# operation: label-heads
+#   Writes `result-file` as {timeline event ID: head SHA}, the head each label
+#   event was added on, recorded by the service when the App delivery arrived.
+#   Fails when the ledger cannot answer.
+# operation: reconcile
+#   Asks the service to reconcile the gate for `pr` after this workflow's own
+#   write, such as a label removal. Never calls a model.
+#
+# The ledger URL comes from the `ledger-url` input or the job's
+# DOCS_AI_LEDGER_URL environment variable. Without one, every reserve refuses.
+name: docs-ai-gate
+description: Reserve and settle Claude spending through the docs-ai-gate ledger.
+
+inputs:
+  operation:
+    description: reserve, settle, command, intent, results, label-heads or reconcile
+    required: true
+  kind:
+    description: Job kind from the policy, for reserve
+    required: false
+    default: ""
+  pr:
+    description: Pull request number, for reserve
+    required: false
+    default: ""
+  sha:
+    description: Full head commit SHA the job was started for, for reserve
+    required: false
+    default: ""
+  request:
+    description: auto, comment:<id> or label:<id>
+    required: false
+    default: auto
+  unit:
+    description: pr, or the changed page's path for a walkthrough
+    required: false
+    default: pr
+  actor:
+    description: Account ID of the requester for comment and label requests
+    required: false
+    default: ""
+  round:
+    description: Review round, for review kinds
+    required: false
+    default: ""
+  attempt:
+    description: 1, or 2 for the single retry after a recorded transient failure
+    required: false
+    default: "1"
+  queue-id:
+    description: The queue ID this run was dispatched with, to redeem its lease
+    required: false
+    default: ""
+  prompt-files:
+    description: The reviewed prompt files, space separated, hashed as the prompt revision
+    required: false
+    default: ""
+  policy-file:
+    description: The policy file from main's checkout
+    required: false
+    default: .github/docs-ai-policy.yml
+  reservation-id:
+    description: The reservation to settle
+    required: false
+    default: ""
+  execution-file:
+    description: claude-code-action's execution file, for settle
+    required: false
+    default: ""
+  attempt-file:
+    description: Where settle writes {reservation_id, prompt_revision, settlement}
+    required: false
+    default: ""
+  result-file:
+    description: The Grade or Evidence file, for results. The output file, for label-heads
+    required: false
+    default: ""
+  head-file:
+    description: The head facts from scripts/docs-gate/intents.mjs head, for intent
+    required: false
+    default: ""
+  ledger-url:
+    description: The ledger service URL. Defaults to DOCS_AI_LEDGER_URL.
+    required: false
+    default: ""
+
+outputs:
+  state:
+    description: allowed, queued or refused. For intent, recorded or not-required. For results, published, recorded or refused. For reconcile, requested
+    value: ${{ steps.gate.outputs.state }}
+  reason:
+    description: Why the job did not start, or why a command was ignored or rejected
+    value: ${{ steps.gate.outputs.reason }}
+  model:
+    description: claude-opus-5-5 when allowed, otherwise empty
+    value: ${{ steps.gate.outputs.model }}
+  max-turns:
+    description: The job's turn cap when allowed
+    value: ${{ steps.gate.outputs.max-turns }}
+  reservation-id:
+    description: The reservation when allowed
+    value: ${{ steps.gate.outputs.reservation-id }}
+  queue-id:
+    description: The queue entry when queued
+    value: ${{ steps.gate.outputs.queue-id }}
+  base-url:
+    description: The call guard's URL when allowed, also exported as ANTHROPIC_BASE_URL
+    value: ${{ steps.gate.outputs.base-url }}
+  claude-args:
+    description: --model, --max-turns and --max-budget-usd for Claude Code when allowed
+    value: ${{ steps.gate.outputs.claude-args }}
+  prompt-revision:
+    description: sha256 of the prompt files
+    value: ${{ steps.gate.outputs.prompt-revision }}
+  outcome:
+    description: The settled outcome, for settle. For command, ignored, rejected, approved, intent or coalesced
+    value: ${{ steps.gate.outputs.outcome }}
+  command:
+    description: The command the comment held, for command
+    value: ${{ steps.gate.outputs.command }}
+  reply:
+    description: One line to post on the PR, or empty, for command
+    value: ${{ steps.gate.outputs.reply }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "22"
+    - name: Install main's dependencies if missing
+      shell: bash
+      working-directory: ${{ github.action_path }}/../../..
+      run: test -d node_modules/js-yaml || npm ci --ignore-scripts --no-audit --no-fund
+    - name: docs-ai-gate ${{ inputs.operation }}
+      id: gate
+      shell: bash
+      env:
+        INPUT_OPERATION: ${{ inputs.operation }}
+        INPUT_KIND: ${{ inputs.kind }}
+        INPUT_PR: ${{ inputs.pr }}
+        INPUT_SHA: ${{ inputs.sha }}
+        INPUT_REQUEST: ${{ inputs.request }}
+        INPUT_UNIT: ${{ inputs.unit }}
+        INPUT_ACTOR: ${{ inputs.actor }}
+        INPUT_ROUND: ${{ inputs.round }}
+        INPUT_ATTEMPT: ${{ inputs.attempt }}
+        INPUT_QUEUE_ID: ${{ inputs.queue-id }}
+        INPUT_PROMPT_FILES: ${{ inputs.prompt-files }}
+        INPUT_POLICY_FILE: ${{ inputs.policy-file }}
+        INPUT_RESERVATION_ID: ${{ inputs.reservation-id }}
+        INPUT_EXECUTION_FILE: ${{ inputs.execution-file }}
+        INPUT_ATTEMPT_FILE: ${{ inputs.attempt-file }}
+        INPUT_RESULT_FILE: ${{ inputs.result-file }}
+        INPUT_HEAD_FILE: ${{ inputs.head-file }}
+        INPUT_LEDGER_URL: ${{ inputs.ledger-url }}
+      run: node "$GITHUB_ACTION_PATH/../../../scripts/docs-ai-gate/client.mjs" action
