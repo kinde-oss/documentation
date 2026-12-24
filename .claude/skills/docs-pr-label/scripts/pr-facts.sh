@@ -499,7 +499,8 @@ for N in "${PRS[@]}"; do
   if [ "$KINDE_OK" = 1 ]; then
     if [ -n "$UI" ]; then
       pat="$WORK/ui-terms"; printf '%s\n' "$UI" >"$pat"
-      hits=$(git -C "$KINDE_REPO" grep -h -o -F -f "$pat" "$KINDE_REF" -- 2>/dev/null | sort -u || true)
+      # Not dot folders or Markdown: tool settings and notes aren't the product's UI.
+      hits=$(git -C "$KINDE_REPO" grep -h -o -F -f "$pat" "$KINDE_REF" -- ':(exclude).*' ':(exclude)*.md' 2>/dev/null | sort -u || true)
       n=0; ok=0; misses=""
       while IFS= read -r u; do
         n=$((n+1))
@@ -517,7 +518,7 @@ for N in "${PRS[@]}"; do
                c = $s; for (i = s + 1; i < s + len; i++) c = c " " $i
                if (2 * length(c) >= length($0)) print c } }' <<<"$misses" | sort -u >"$chunks"
         chits=""
-        [ -s "$chunks" ] && chits=$(git -C "$KINDE_REPO" grep -h -o -F -f "$chunks" "$KINDE_REF" -- 2>/dev/null | sort -u || true)
+        [ -s "$chunks" ] && chits=$(git -C "$KINDE_REPO" grep -h -o -F -f "$chunks" "$KINDE_REF" -- ':(exclude).*' ':(exclude)*.md' 2>/dev/null | sort -u || true)
         while IFS= read -r u; do
           [ -n "$u" ] || continue
           found=""
