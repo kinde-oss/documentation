@@ -2,6 +2,8 @@ name: Check for Duplicate Page IDs
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 # Automatically cancel in-progress actions on the same branch
 concurrency:
@@ -31,7 +33,7 @@ jobs:
           node ./scripts/check-for-duplicate-page-ids.js 2>&1 | tee check-duplicates.log
 
       - name: Annotate PR on error
-        if: failure()
+        if: failure() && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |
@@ -41,7 +43,7 @@ jobs:
             github.rest.issues.createComment({
               ...context.repo,
               issue_number: context.issue.number,
-              body: `## ❌ Page ID check failed (duplicate page_id, or a relatedArticles ID that matches no page):\n\`\`\`\n${log}\n\`\`\``,
+              body: `## ❌ Page ID check failed (duplicate page_id, or relatedArticles that is not a list or has an ID that matches no docs page):\n\`\`\`\n${log}\n\`\`\``,
             });
 
       - name: Fail the job if duplicates are found

@@ -13,7 +13,8 @@ function getRelativePath(filePath) {
 }
 
 // Function to check for duplicate page_ids, and for relatedArticles IDs that
-// match no page. The footer drops those links without any warning.
+// match no docs page. The footer only looks up the docs collection, so it drops
+// those links without any warning, including IDs of pages under src/pages.
 export function checkForDuplicatePageIds() {
   const logs = [];
 
@@ -23,6 +24,7 @@ export function checkForDuplicatePageIds() {
   const pageIds = new Map();
   const relatedArticles = [];
   let duplicatesFound = false;
+  let malformedFound = false;
 
   files.forEach((file) => {
     const content = fs.readFileSync(file, "utf8");
@@ -41,14 +43,18 @@ export function checkForDuplicatePageIds() {
       logs.push(`No page_id found in: ${getRelativePath(file)}`);
     }
 
-    for (const id of frontmatter.relatedArticles ?? []) {
-      relatedArticles.push({id, file});
+    const related = frontmatter.relatedArticles ?? [];
+    if (Array.isArray(related)) {
+      related.forEach((id) => relatedArticles.push({id, file}));
+    } else {
+      logs.push(`relatedArticles is not a list in: ${getRelativePath(file)}`);
+      malformedFound = true;
     }
   });
 
   const unknownRelated = relatedArticles.filter(({id}) => !pageIds.has(id));
   unknownRelated.forEach(({id, file}) => {
-    logs.push(`relatedArticles ID matches no page: ${id}`);
+    logs.push(`relatedArticles ID matches no docs page: ${id}`);
     logs.push(`- ${getRelativePath(file)}`);
   });
 
@@ -59,14 +65,14 @@ export function checkForDuplicatePageIds() {
   }
 
   if (unknownRelated.length > 0) {
-    logs.push(`${unknownRelated.length} relatedArticles ID(s) match no page.`);
-  } else {
-    logs.push("All relatedArticles IDs match a page.");
+    logs.push(`${unknownRelated.length} relatedArticles ID(s) match no docs page.`);
+  } else if (!malformedFound) {
+    logs.push("All relatedArticles IDs match a docs page.");
   }
 
   console.log(logs.join("\n"));
 
-  if (duplicatesFound || unknownRelated.length > 0) {
+  if (duplicatesFound || malformedFound || unknownRelated.length > 0) {
     process.exit(1);
   }
 }
