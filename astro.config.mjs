@@ -109,20 +109,27 @@ export default defineConfig({
     "/mcp-server/about-mcp-server/":
       "/mcp-servers/",
     "/mcp-server/about-mcp-server/operations-and-scopes/":
-      "/mcp-servers/operations-and-scopes/",
+      "/mcp-servers/management-mcp-server/capabilities/",
     "/mcp-server/get-started/":
-      "/mcp-servers/manage-kinde-account-with-ai-agents/",
+      "/mcp-servers/management-mcp-server/environment-api-key/",
     "/mcp-server/get-started/setup-mcp-server/":
-      "/mcp-servers/manage-kinde-account-with-ai-agents/",
+      "/mcp-servers/management-mcp-server/environment-api-key/",
+    "/mcp-servers/management-mcp-server/api-key/":
+      "/mcp-servers/management-mcp-server/environment-api-key/",
     "/mcp-server/mcp-connections/":
-      "/mcp-servers/add-mcp-connection/",
+      "/mcp-servers/mcp-connections/",
     "/mcp-server/mcp-connections/expose-apis-to-mcp-clients/":
-      "/mcp-servers/add-mcp-connection/",
+      "/mcp-servers/mcp-connections/",
+    "/mcp-servers/add-mcp-connection/":
+      "/mcp-servers/mcp-connections/",
     "/mcp-server/operations-and-scopes/":
-      "/mcp-servers/operations-and-scopes/",
+      "/mcp-servers/management-mcp-server/capabilities/",
+    "/mcp-servers/operations-and-scopes/":
+      "/mcp-servers/management-mcp-server/capabilities/",
+    "/mcp-servers/manage-kinde-account-with-ai-agents/":
+      "/mcp-servers/management-mcp-server/environment-api-key/",
     "/mcp-servers/about-kinde-mcp-servers/":
       "/mcp-servers/",
-    
     // Authenticate section subfolder redirects
     "/authenticate/about-auth/":
       "/authenticate/about-auth/about-authentication/",

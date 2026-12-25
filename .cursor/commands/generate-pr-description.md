@@ -27,5 +27,5 @@ Any step that compares a feature branch to `origin/main` must follow this sequen
 2. Compare my current working branch to `origin/main`. Inspect the changes carefully. Also, check the commits in my PR and their comments. They will be useful to you to generate the PR title and description.
 3. Generate a concise PR title and a detailed PR description that would help my colleague engineers to understand what this PR is about. Please, follow the requirements in the bullet list below:
     - Generate a temporary file in the temporary system folder with the PR description inside. IMPORTANT. Don't use the local repository tmp folder to create this file. Only the operating system temporary folder.
-    - The file should be in MD format so that I can easily copy / paste to our gitea web page when I will open a PR.
+    - The file should be in MD format so that I can easily copy / paste into the GitHub PR page when I open a PR.
     - If the changes introduce changes in the database, please, list the tables and the relevant changes with why they were introduced.
