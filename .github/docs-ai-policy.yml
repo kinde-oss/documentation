@@ -1,0 +1,108 @@
+# docs-ai-gate spending policy.
+#
+# The ledger service loads this file from main only, never from a request or a
+# PR branch. Change it through a reviewed PR. scripts/docs-ai-gate/policy.mjs
+# validates every field and rejects unknown ones.
+# Spec: planning/docs-pr-automation/specs/00-docs-ai-gate.md#policy-file
+
+version: 1
+
+# The only permitted model. No aliases, overrides or fallbacks, here or per job.
+model: claude-opus-5-5
+
+# Standard global pricing with five-minute cache writes only. Any other mode is
+# unpriced and refused. Reserve prices cover the worst case of every metered
+# price: new input is reserved at the cache-write rate.
+pricing:
+  mode: standard
+  cache_writes: 5m
+  reserve_usd_per_million:
+    input: 5
+    cache_read: 0.20
+    output: 20
+  meter_usd_per_million:
+    input: 4
+    cache_write_5m: 5
+    cache_read: 0.20
+    output: 20
+
+limits:
+  pr_usd: 20
+  day_usd: 30
+  month_usd: 350
+  outside_contributor_before_approval_usd: 0
+  concurrent_jobs: 3
+  automatic_retries: 1
+  quiet_period_minutes: 10
+  automatic_grades_per_pr: 5
+  approved_writer_review_rounds: 3
+  walkthroughs_per_request: 1
+
+# Caps per attempt, cumulative across all turns. Integer token counts.
+# `usd` is the reservation and must equal the worst case of the token caps at
+# reserve prices, which is about twice the estimated run cost.
+jobs:
+  # Sized from 93 test grades and runs through the call guard. The guard counts
+  # each request at one token a byte until it settles, so the input cap must
+  # hold the last whole request, not only the tokens billed.
+  grade:
+    usd: 1.00
+    input_tokens: 168000
+    cache_read_tokens: 300000
+    output_tokens: 5000
+    turns: 8
+    minutes: 5
+  sdk-method-check:
+    usd: 0.96
+    input_tokens: 120000
+    cache_read_tokens: 800000
+    output_tokens: 10000
+    turns: 6
+    minutes: 10
+  review:
+    usd: 1.44
+    input_tokens: 160000
+    cache_read_tokens: 1200000
+    output_tokens: 20000
+    turns: 8
+    minutes: 10
+  challenge:
+    usd: 1.44
+    input_tokens: 160000
+    cache_read_tokens: 1200000
+    output_tokens: 20000
+    turns: 8
+    minutes: 10
+  consistency:
+    usd: 2.46
+    input_tokens: 300000
+    cache_read_tokens: 2400000
+    output_tokens: 24000
+    turns: 10
+    minutes: 15
+  product-check:
+    usd: 2.90
+    input_tokens: 300000
+    cache_read_tokens: 4000000
+    output_tokens: 30000
+    turns: 15
+    minutes: 20
+  # Per page.
+  walkthrough:
+    usd: 5.10
+    input_tokens: 500000
+    cache_read_tokens: 8000000
+    output_tokens: 50000
+    turns: 40
+    minutes: 30
+
+# The docs-gate rollout (planning/docs-pr-automation/specs/11-docs-gate.md and
+# 15-trial-and-go-live.md). `report` keeps the docs-gate check neutral and
+# leaves the human branch rules in place; only an owner switches to `enforce`
+# at go live. `qualified` lists the levels that may pass with no approval,
+# each set by an owner after its trial.
+gate:
+  mode: report
+  qualified:
+    lv1: false
+    lv2: false

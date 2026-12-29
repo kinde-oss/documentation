@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   pull_request_target:
 
+permissions: {}
+
 jobs:
   labeler:
     permissions:
@@ -11,6 +13,18 @@ jobs:
       pull-requests: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/labeler@v5
+      - uses: actions/labeler@8558fd74291d67161a8a78ce36a881fa63b766a9 # v5.0.0
         with:
           repo-token: "${{ secrets.GITHUB_TOKEN }}"
+      # The SDK path rule adds lv4 on every push. A PR shows one level, so take
+      # it off again when the PR is already lv5 or lv6.
+      - name: Keep one level label
+        if: github.event_name == 'pull_request_target'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels?per_page=100" --jq '.[].name')
+          if grep -qx lv4 <<< "$labels" && grep -qxE 'lv[56]' <<< "$labels"; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/lv4" > /dev/null || true
+          fi
