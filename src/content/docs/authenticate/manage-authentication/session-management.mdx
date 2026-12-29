@@ -33,7 +33,7 @@ keywords:
   - sign out everywhere
   - session cookies
 ai_summary: "Guide to managing Kinde authenticated SSO sessions at the application level. Covers persistent versus non-persistent session cookies, SSO session inactivity timeout (default 86400 seconds), and dashboard steps under Settings, Environment, Applications, Sessions. Explains that these settings apply only to Kinde sessions, not sessions your app maintains, and links to organization-level session configuration. Documents cookie limitations such as surviving tab close and browser session restore. Explains how to end all of a user's sessions from a backend using DELETE /api/v1/users/{user_id}/sessions with an M2M application and the delete:user_sessions scope, including that refresh tokens are invalidated immediately while issued access tokens remain valid until expiry. Clarifies that ending sessions does not delete or suspend the user. FAQ covers what counts as inactivity (authenticated calls to Kinde such as token refresh, not local app browsing or M2M) and how switching organizations via login with orgCode updates a shared refresh_token cookie across tabs. Intended for developers and product managers."
-updated: 2026-08-31
+updated: 2026-12-17
 ---
 
 You can manage Kinde-authenticated sessions via your application settings. An authenticated session (or SSO session) is the period during which Kinde treats the user as signed in. You can define whether a session persists after the browser is closed, and how much time can elapse before prompting a user to re-authenticate.
@@ -53,14 +53,14 @@ Session settings are managed on a per-application basis. Do the following to man
     ![session management in kinde](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/2253664a-70b9-4cc7-c22f-2a07fab63000/socialsharingimage)
 
 5. In the **SSO sessions** section, decide on the policy for session cookies:
-    - Persistent: Keep the session active even if the user closes their browser.
-    - Non-persistent: End the session when the user closes their browser (some [limitations](#limitations) apply). 
+    - Persistent: Keep the user signed in to Kinde after their browser quits. The session ends once it has been inactive for longer than the SSO session inactivity timeout.
+    - Non-persistent: Sign the user out of Kinde when their browser fully quits. Closing a tab or window isn't enough, and browsers that restore the previous session can keep them signed in (see [limitations](#limitations)).
 6. In the **SSO session inactivity timeout** section, set how long a session can be inactive before prompting re-authentication. This setting is applied in seconds. Default is `86400` seconds (one day).
 7. When you're finished, select **Save**.
 
 ## Limitations
 
-- Session cookies are not destroyed when a tab is closed, the full browser window must be closed.
+- Session cookies are not destroyed when a tab or window is closed. The browser has to fully quit, and on macOS closing the last window usually doesn't quit the browser.
 - Modern browsers usually allow session restoration. Restoring a browser session can also restore a session cookie.
 
 ## End a user's sessions from your backend
