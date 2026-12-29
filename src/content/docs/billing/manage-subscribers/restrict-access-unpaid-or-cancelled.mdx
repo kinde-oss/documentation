@@ -1,0 +1,121 @@
+---
+page_id: 51f767c4-4ac6-4f6c-991c-9a2c40b47e88
+title: Restrict access when a customer cancels or doesn't pay
+sidebar:
+  order: 5
+  label: Restrict access for unpaid plans
+relatedArticles:
+  - 90ca02a9-ae27-41b3-9159-023334de565b
+  - 3e578fd9-94c7-4019-afb0-0a3ff7e51a5a
+  - b338c2df-0bba-4d47-bcac-0fe540aef3c2
+description: "Paywall a customer, including every member of an organization, when their plan ends or a payment fails, using billing agreements and webhooks."
+featured: false
+deprecated: false
+topics:
+  - billing
+  - entitlements
+  - webhooks
+sdk:
+  - kinde-management-api
+languages: []
+audience:
+  - developer
+  - backend-developer
+complexity: intermediate
+keywords:
+  - paywall
+  - restrict access
+  - failed payment
+  - overdue invoice
+  - unpaid invoice
+  - grace period
+  - organization members
+  - cancelled plan
+  - billing agreements
+  - customer.payment_failed
+  - customer.invoice_overdue
+updated: 2026-12-24
+ai_summary: "Guide to restricting access in your app when a Kinde billing customer cancels or stops paying, including every member of a B2B organization. Explains that ending a plan removes its agreement and entitlements from the Management API, while a failed or overdue payment leaves both unchanged, even if Stripe ends the subscription after failed retries. Shows how to combine a plan check using GET /api/v1/billing/agreements with a payment flag kept from the customer.payment_failed, customer.invoice_overdue, customer.payment_succeeded and customer.agreement_cancelled webhooks, how to apply the result to all organization members, and how to keep a route open for the person who pays. Intended for developers."
+---
+
+Kinde keeps a customer on their plan until the plan is cancelled or changed in Kinde. A missed payment doesn't remove access by itself, so you decide how long to wait and what the customer sees.
+
+To paywall customers who have cancelled or stopped paying, your app needs two checks:
+
+1. **Is the customer on a plan?** Ask the Management API.
+2. **Is a payment overdue?** Keep a flag in your own database, updated by billing webhooks.
+
+## What changes when a customer cancels or doesn't pay
+
+| Situation | Agreement and entitlements in the Management API |
+| --- | --- |
+| Plan is active and paid | Returned |
+| Plan is cancelled immediately | No longer returned |
+| Cancellation is scheduled | Returned until the cancellation takes effect, then no longer returned |
+| Payment fails or an invoice is overdue | Still returned |
+| Stripe ends the subscription after failed payment retries | Still returned until you [cancel the plan in Kinde](/billing/manage-plans/cancel-plans/#subscriptions-cancelled-in-stripe) |
+
+No field on the agreement marks it as cancelled or unpaid. The API returns active agreements only, so `expires_on` is always `null`.
+
+## Step 1: Check the customer's plan
+
+You need the customer's billing customer ID, which looks like `customer_0195ac80a14c2ca2cec97d026d864de0`. For an organization, call [Get organization](/kinde-apis/management/#tag/organizations/get/api/v1/organization/) with `expand=billing` and use `billing.billing_customer_id`.
+
+From your backend, call [Get billing agreements](/kinde-apis/management/#tag/billing-agreements/get/api/v1/billing/agreements/) with that ID. Your machine-to-machine application needs the `read:billing_agreements` scope.
+
+```bash
+curl -H "Authorization: Bearer <M2M_ACCESS_TOKEN>" \
+  "https://<YOUR_DOMAIN>/api/v1/billing/agreements?customer_id=<CUSTOMER_ID>"
+```
+
+If the plan's `plan_code` is in the list, the customer is on that plan. If it isn't, the plan has ended. When `has_more` is `true`, check the next page before you decide.
+
+For an organization, the plan belongs to the organization, not to each member. Check it once per organization and apply the result to every member.
+
+<Aside>
+
+Don't use the Account API to paywall organization members. It returns the organization's entitlements only to members with the `org:read:billing` permission, so other members of a paying organization would look unpaid.
+
+</Aside>
+
+## Step 2: Track overdue payments with webhooks
+
+[Add a webhook](/integrate/webhooks/add-manage-webhooks/) for the events below. Each payload includes the `customer_id`, so you can store the flag against the right customer.
+
+| Event | What to do |
+| --- | --- |
+| `customer.payment_failed` | Set the payment overdue flag. Record the date if you want a grace period. |
+| `customer.invoice_overdue` | Set the flag if it isn't already set. This event can arrive more than once for the same invoice. |
+| `customer.payment_succeeded` | Clear the flag. |
+| `customer.agreement_cancelled` | Repeat the plan check in Step 1. |
+
+Don't remove access on `customer.agreement_cancelled` alone. It is also sent when a customer changes plan and their old subscription is replaced.
+
+If the agreement in the event is still returned by the API, the subscription ended in Stripe only. To end the plan in Kinde too, [cancel it via the API](/billing/manage-plans/cancel-plans/#cancel-a-plan-via-api).
+
+## Step 3: Decide who sees the paywall
+
+Restrict access when either of these is true:
+
+- The plan isn't in the list of agreements.
+- The payment overdue flag is set and your grace period has passed.
+
+Keep a way to pay open for the person who manages billing. In an organization, that is a member with the `org:write:billing` permission. Send them to the [self-serve portal](/build/self-service-portal/self-serve-portal-for-orgs/), and tell other members who to contact.
+
+Don't suspend the organization to paywall it. [Suspension](/build/organizations/orgs-for-developers/#organization-suspension) blocks every member, including the person who needs to pay.
+
+## Ask for payment at sign-in
+
+You can also turn on **Block sign-in until unpaid invoices are paid** in **Settings > Environment > Billing**.
+
+For an organization, this applies only to members with the `org:write:billing` permission. Other members can still sign in, so use it alongside the checks on this page, not instead of them.
+
+## Test your paywall
+
+In a non-production environment, test these cases:
+
+- Cancel a plan immediately. The agreement is no longer returned.
+- Schedule a cancellation. Access continues until the date.
+- Fail a payment with a [Stripe test card](https://docs.stripe.com/testing). The agreement is still returned, and your flag is set.
+- Pay the invoice. The flag is cleared.
+- Change plan. Access continues.
