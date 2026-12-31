@@ -1,0 +1,156 @@
+---
+page_id: 66030bd5-02a1-4b71-859c-7e1d705378be
+title: Check a customer's entitlements and plan via API
+sidebar:
+  order: 4
+  label: Check entitlements via API
+relatedArticles:
+  - b338c2df-0bba-4d47-bcac-0fe540aef3c2
+  - 9d1daf85-1a2c-4cc5-879a-230c950bed12
+  - 7060212e-5e8c-4188-acd3-e055e3474988
+tableOfContents:
+  maxHeadingLevel: 3
+description: "Read a customer's billing entitlements with the Account API or the Management API, find their billing customer ID, and check whether their plan is still active"
+featured: false
+deprecated: false
+topics:
+  - billing
+  - entitlements
+  - account-api
+sdk: []
+languages: []
+audience:
+  - developer
+  - integration-engineer
+complexity: intermediate
+keywords:
+  - entitlements
+  - billing entitlements
+  - billing agreements
+  - customer ID
+  - customer_id
+  - org:read:billing
+  - read:billing_entitlements
+  - read:billing_agreements
+  - subscribed_on
+  - expires_on
+  - feature gating
+  - account api
+  - management api
+updated: 2026-12-24
+ai_summary: "Guide to reading a customer's billing entitlements and plan status in Kinde. Explains the Account API GET /account_api/v1/entitlements endpoint, which uses the signed-in user's access token and returns entitlements from the user's active personal plan or, if they have none and hold the org:read:billing permission, their organization's plan. Notes that the response has a single org_code, no status or expires_on field, that subscribed_on is the subscription date rather than an active indicator, that next_page_starting_after is an entitlement ID rather than a pointer to another organization, and that a larger page_size returns all entitlements when has_more is true. Covers the Management API endpoints GET /api/v1/billing/entitlements (scope read:billing_entitlements) and GET /api/v1/billing/agreements (scope read:billing_agreements), which need a billing customer ID in the format customer_xxx rather than a user ID or org code, and fail for an invalid customer ID. Shows how to find the customer ID on the user or organization Billing page or with expand=billing on GET /api/v1/user and GET /api/v1/organization, and how to check whether a plan is still active by looking for its plan_code in the list of active agreements, because expires_on is always null there. Intended for developers and integration engineers gating features on billing plans."
+---
+
+Entitlements are the features a customer gets from their plan. You can read them in two ways:
+
+- **Account API** — from your app, with the signed-in user's access token. Use this to show a user what their plan includes.
+- **Management API** — from your backend, with a machine-to-machine token and the customer's billing customer ID. Use this for server-side feature gating, and to check whether a plan is still active.
+
+| Question | Use |
+|---|---|
+| What does the signed-in user's plan include? | Account API `GET /account_api/v1/entitlements` |
+| What does a specific customer's plan include? | Management API `GET /api/v1/billing/entitlements` |
+| Is a customer's plan still active? | Management API `GET /api/v1/billing/agreements` |
+
+## Read entitlements with the Account API
+
+Call [Get entitlements](/kinde-apis/frontend/#tag/billing/get/account_api/v1/entitlements) with the user's access token. For how to get the token, see [Use Kinde Account API](/developer-tools/account-api/about-account-api/).
+
+```bash
+curl -H "Authorization: Bearer <USER_ACCESS_TOKEN>" \
+  "https://<YOUR_DOMAIN>/account_api/v1/entitlements"
+```
+
+The endpoint returns entitlements from one plan:
+
+1. The user's active **personal** plan, if they have one.
+2. Otherwise, their **organization's** plan, if the user has the `org:read:billing` permission.
+
+Because organization entitlements depend on `org:read:billing`, this endpoint isn't meant for gating features for every member of an organization. For that, use the [Management API](#read-entitlements-with-the-management-api) from your backend.
+
+### What the response contains
+
+```json
+{
+  "data": {
+    "org_code": "org_0195ac80a14e",
+    "plans": [
+      {
+        "key": "pro_plan",
+        "name": "Pro",
+        "subscribed_on": "2025-06-01T12:00:00Z"
+      }
+    ],
+    "entitlements": [
+      {
+        "id": "entitlement_0195ac80a14e8d71f42b98e75d3c61ad",
+        "feature_key": "seats",
+        "feature_name": "Seats",
+        "entitlement_limit_max": 10,
+        "entitlement_limit_min": null
+      }
+    ]
+  },
+  "metadata": {
+    "has_more": false,
+    "next_page_starting_after": null
+  }
+}
+```
+
+Keep these points in mind when you read it:
+
+- The response has a single `org_code`. It doesn't list entitlements for each organization the user belongs to.
+- There is no status or `expires_on` field. To check whether a plan is still active, use the [billing agreements](#check-whether-a-plan-is-still-active) endpoint.
+- `subscribed_on` is the date the user subscribed to the plan. It doesn't tell you whether the plan is still active.
+- The response includes up to 10 entitlements by default. If `has_more` is `true`, send the request again with a larger `page_size` to get them all in one response.
+- `next_page_starting_after` is an entitlement ID, or `null` when `has_more` is `false`. It doesn't point to another organization.
+
+To read a single entitlement by its feature key, use [Get entitlement](/kinde-apis/frontend/#tag/billing/get/account_api/v1/entitlement).
+
+## Find the billing customer ID
+
+To read entitlements and agreements with the Management API, you need a **billing customer ID**. It looks like `customer_0195ac80a14c2ca2cec97d026d864de0`. It isn't the same as a user ID or an org code. See [Billing identifiers](/billing/about-billing/billing-concepts-terms/#billing-identifiers).
+
+**In Kinde**, open the user or the organization and select **Billing**. You will find the `customer_id` in the Plan card.
+
+![customer ID on the user billing page](https://imagedelivery.net/skPPZTHzSlcslvHjesZQcQ/8f4895ba-0d61-414c-ceb5-996464bbfb00/socialsharingimage)
+
+**With the Management API**, add `expand=billing` to the request:
+
+- [Get user](/kinde-apis/management/#tag/users/get/api/v1/user/): `GET /api/v1/user?id=<USER_ID>&expand=billing`. The ID is in `billing.customer_id`. If the user is a billing customer in more than one organization, `customer_id` is left out. Use the `billing.customers` list instead, which has a `customer_id` and an `organization_code` for each organization.
+- [Get organization](/kinde-apis/management/#tag/organizations/get/api/v1/organization/): `GET /api/v1/organization?code=<ORG_CODE>&expand=billing`. The ID is in `billing.billing_customer_id`.
+
+## Read entitlements with the Management API
+
+Call [Get billing entitlements](/kinde-apis/management/#tag/billing-entitlements/get/api/v1/billing/entitlements/) with the customer ID. Your machine-to-machine application needs the `read:billing_entitlements` scope. See [Connect to the Kinde Management API](/developer-tools/kinde-api/connect-to-kinde-api/).
+
+```bash
+curl -H "Authorization: Bearer <M2M_ACCESS_TOKEN>" \
+  "https://<YOUR_DOMAIN>/api/v1/billing/entitlements?customer_id=customer_0195ac80a14c2ca2cec97d026d864de0"
+```
+
+Add `expand=plans` to include the customer's plans in the response.
+
+The response includes up to 10 entitlements by default. If `has_more` is `true`, send the request again with a larger `page_size`, up to 500, to get them all in one response.
+
+If `customer_id` isn't a valid billing customer ID, for example when you pass a user ID or an org code, the request fails.
+
+## Check whether a plan is still active
+
+Call [Get billing agreements](/kinde-apis/management/#tag/billing-agreements/get/api/v1/billing/agreements/) with the customer ID. Your machine-to-machine application needs the `read:billing_agreements` scope.
+
+```bash
+curl -H "Authorization: Bearer <M2M_ACCESS_TOKEN>" \
+  "https://<YOUR_DOMAIN>/api/v1/billing/agreements?customer_id=customer_0195ac80a14c2ca2cec97d026d864de0"
+```
+
+The response lists **active** agreements only, each with its `plan_code` and entitlements. To check whether a customer is on a plan, look for its `plan_code` in the list. When a plan ends, its agreement is no longer returned. If the customer has no active plan, `agreements` is an empty array.
+
+The response includes up to 10 agreements by default. If `has_more` is `true`, check the next page before you decide. To get it, send the request again with `starting_after` set to the `id` of the last agreement in the response.
+
+Don't use `expires_on` for this check. It is always `null` here, because agreements that have ended are left out.
+
+An agreement with a scheduled cancellation is returned until the cancellation takes effect. An agreement with an unpaid invoice is also returned, because a missed payment doesn't end the plan in Kinde.
+
+If `customer_id` isn't a valid billing customer ID, the request fails with a `400` error.
